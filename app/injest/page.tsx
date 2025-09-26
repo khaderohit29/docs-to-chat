@@ -17,6 +17,7 @@ const Injest = () => {
 
   // Step 1: File upload
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null)
+  const [isUploading, setIsUploading] = React.useState(false)
   // Step 2: Metadata fields
   const [form, setForm] = React.useState({
     anonymized_title: "",
@@ -38,16 +39,57 @@ const Injest = () => {
   // Options for dropdowns (from image)
   const yearOptions = ["2023", "2024-2025"]
   const marketOptions = ["Thailand", "Italy", "China", "India"]
-  const clientCategoryOptions = ["FMCG", "Automotive", "Hospitality", "NGO"]
+  const clientCategoryOptions = [
+    "FMCG",
+    "Automotive",
+    "Hospitality",
+    "NGO",
+    "Technology",
+    "Finance",
+    "Healthcare",
+    "Retail",
+    "Energy",
+    "Telecom",
+  ]
   const consumerSegmentOptions = ["Senior", "Gen Z", "HB (high-builder)"]
   const methodologyOptions = ["semiotic analysis", "IDIs", "quantitative survey"]
   const studyTypeOptions = ["Innovation study", "Consumer research study", "Strategic report"]
   const miscTagOptions = ["award-winning", "exploratory study", "new methodology"]
 
   // Handlers
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files && event.target.files[0]) {
-      setSelectedFile(event.target.files[0])
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    console.log("File changed")
+    if (!(event.target.files && event.target.files[0])) return
+
+    const file = event.target.files[0]
+    setSelectedFile(file)
+
+    // Upload to backend and prefill metadata
+    try {
+      setIsUploading(true)
+      const formData = new FormData()
+      formData.append("file", file)
+      const res = await fetch("http://localhost:8000/extract-metadata", {
+        method: "POST",
+        body: formData,
+      })
+      if (!res.ok) throw new Error(await res.text())
+      const data = await res.json()
+      const meta = data?.metadata || {}
+      setForm((f) => ({
+        ...f,
+        anonymized_title: meta.title || f.anonymized_title,
+        team_access_region: meta.region || f.team_access_region,
+        year_of_study: meta.year || f.year_of_study,
+        client_anonymized_name: meta.company_name || f.client_anonymized_name,
+        client_category: meta.company_category || f.client_category,
+      }))
+      // advance to step 2 automatically if file uploaded
+      router.push(`?step=${2}${id ? `&id=${id}` : ""}`)
+    } catch (e) {
+      console.error("Upload failed", e)
+    } finally {
+      setIsUploading(false)
     }
   }
 
@@ -73,7 +115,7 @@ const Injest = () => {
                 <Input id="file" type="file" onChange={handleFileChange} />
               </div>
               {selectedFile && <p className="text-sm text-green-600">Selected file: {selectedFile.name}</p>}
-              <Button onClick={handleNext} disabled={!selectedFile}>
+              <Button onClick={handleNext} disabled={!selectedFile || isUploading}>
                 Next
               </Button>
             </div>
@@ -104,21 +146,23 @@ const Injest = () => {
               </div>
               <div className="grid gap-2 md:col-span-1">
                 <Label htmlFor="year-of-study">Year of Study</Label>
-                <Select
+                <Input
+                  id="year-of-study"
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="e.g., 2018"
                   value={form.year_of_study}
-                  onValueChange={(value) => setForm((f) => ({ ...f, year_of_study: value }))}
-                >
-                  <SelectTrigger id="year-of-study" className="w-full">
-                    <SelectValue placeholder="Select Year" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {yearOptions.map((opt) => (
-                      <SelectItem key={opt} value={opt}>
-                        {opt}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(e) => setForm((f) => ({ ...f, year_of_study: e.target.value }))}
+                />
+              </div>
+              <div className="grid gap-2 md:col-span-1">
+                <Label htmlFor="region">Region</Label>
+                <Input
+                  id="region"
+                  placeholder="e.g., Thailand"
+                  value={form.team_access_region}
+                  onChange={(e) => setForm((f) => ({ ...f, team_access_region: e.target.value }))}
+                />
               </div>
               <div className="grid gap-2 md:col-span-1">
                 <Label htmlFor="client-category">Client Category</Label>
@@ -137,6 +181,23 @@ const Injest = () => {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="grid gap-2 md:col-span-2">
+                <Label>Detected Company</Label>
+                {form.client_anonymized_name ? (
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center rounded-full bg-gray-200 px-3 py-1 text-sm font-medium dark:bg-gray-800">
+                      {form.client_anonymized_name}
+                    </span>
+                    {form.client_category ? (
+                      <span className="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-100">
+                        {form.client_category}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : (
+                  <span className="text-sm text-muted-foreground">No company detected</span>
+                )}
               </div>
               <div className="grid gap-2 md:col-span-1">
                 <Label htmlFor="study-type">Study Type</Label>
