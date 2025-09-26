@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Progress } from "@/components/ui/progress"
 
 const Injest = () => {
   const router = useRouter()
@@ -18,6 +19,8 @@ const Injest = () => {
   // Step 1: File upload
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null)
   const [isUploading, setIsUploading] = React.useState(false)
+  const [uploadProgress, setUploadProgress] = React.useState(0)
+  
   // Step 2: Metadata fields
   const [form, setForm] = React.useState({
     anonymized_title: "",
@@ -33,8 +36,14 @@ const Injest = () => {
     team_access_region: "",
     consumer_segments: [] as string[],
   })
+  
   // Step 3: Anonymized text
   const [anonymizedText, setAnonymizedText] = React.useState("")
+  const [isGeneratingText, setIsGeneratingText] = React.useState(false)
+  
+  // Step 4: Company jargons
+  const [jargons, setJargons] = React.useState<Array<{id: string, jargon: string, replacement: string}>>([])
+  const [isProcessing, setIsProcessing] = React.useState(false)
 
   // Options for dropdowns (from image)
   const yearOptions = ["2023", "2024-2025"]
@@ -56,6 +65,26 @@ const Injest = () => {
   const studyTypeOptions = ["Innovation study", "Consumer research study", "Strategic report"]
   const miscTagOptions = ["award-winning", "exploratory study", "new methodology"]
 
+  // Jargon management functions
+  const addJargon = () => {
+    const newJargon = {
+      id: Date.now().toString(),
+      jargon: "",
+      replacement: ""
+    }
+    setJargons([...jargons, newJargon])
+  }
+
+  const removeJargon = (id: string) => {
+    setJargons(jargons.filter(j => j.id !== id))
+  }
+
+  const updateJargon = (id: string, field: 'jargon' | 'replacement', value: string) => {
+    setJargons(jargons.map(j => 
+      j.id === id ? { ...j, [field]: value } : j
+    ))
+  }
+
   // Handlers
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     console.log("File changed")
@@ -67,6 +96,19 @@ const Injest = () => {
     // Upload to backend and prefill metadata
     try {
       setIsUploading(true)
+      setUploadProgress(0)
+      
+      // Simulate progress
+      const progressInterval = setInterval(() => {
+        setUploadProgress(prev => {
+          if (prev >= 90) {
+            clearInterval(progressInterval)
+            return prev
+          }
+          return prev + 10
+        })
+      }, 200)
+
       const formData = new FormData()
       formData.append("file", file)
       const res = await fetch("http://localhost:8000/extract-metadata", {
@@ -84,8 +126,11 @@ const Injest = () => {
         client_anonymized_name: meta.company_name || f.client_anonymized_name,
         client_category: meta.company_category || f.client_category,
       }))
-      // advance to step 2 automatically if file uploaded
-      router.push(`?step=${2}${id ? `&id=${id}` : ""}`)
+      
+      setUploadProgress(100)
+      setTimeout(() => {
+        router.push(`?step=${2}${id ? `&id=${id}` : ""}`)
+      }, 500)
     } catch (e) {
       console.error("Upload failed", e)
     } finally {
@@ -96,28 +141,162 @@ const Injest = () => {
   const handleNext = () => {
     router.push(`?step=${step + 1}${id ? `&id=${id}` : ""}`)
   }
+  
   const handlePrev = () => {
     router.push(`?step=${step - 1}${id ? `&id=${id}` : ""}`)
+  }
+
+  const handleSkip = () => {
+    router.push(`?step=${step + 1}${id ? `&id=${id}` : ""}`)
+  }
+
+  const handleSubmit = async () => {
+    setIsProcessing(true)
+    // Simulate processing
+    setTimeout(() => {
+      setIsProcessing(false)
+      // Handle final submission
+      console.log("Form submitted:", { form, anonymizedText, jargons })
+    }, 2000)
+  }
+
+  // Clean progress indicator component
+  const ProgressIndicator = () => {
+    const steps = [
+      { number: 1, label: 'Upload' },
+      { number: 2, label: 'Metadata' },
+      { number: 3, label: 'Jargons' },
+      { number: 4, label: 'Text' }
+    ]
+
+    return (
+      <div className="mb-10">
+        <div className="relative">
+          {/* Background line */}
+          <div className="absolute top-4 left-4 right-4 h-px bg-border" />
+          
+          {/* Progress line */}
+          <div 
+            className="absolute top-4 left-4 h-px bg-primary transition-all duration-300 ease-out"
+            style={{ 
+              width: `calc(${((step - 1) / 3) * 100}% - ${((step - 1) / 3) * 32}px)` 
+            }}
+          />
+          
+          {/* Steps */}
+          <div className="relative flex justify-between">
+            {steps.map((stepItem, index) => {
+              const isCompleted = stepItem.number < step
+              const isCurrent = stepItem.number === step
+              const isUpcoming = stepItem.number > step
+              
+              return (
+                <div key={stepItem.number} className="flex flex-col items-center">
+                  <div className={`
+                    relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium
+                    transition-all duration-200 ease-out
+                    ${isCompleted 
+                      ? 'bg-primary text-primary-foreground shadow-sm' 
+                      : isCurrent
+                      ? 'bg-primary text-primary-foreground shadow-sm ring-4 ring-primary/20'
+                      : 'bg-background text-muted-foreground border-2 border-border'
+                    }
+                  `}>
+                    {stepItem.number}
+                  </div>
+                  <span className={`
+                    mt-3 text-xs font-medium transition-colors duration-200
+                    ${isCurrent 
+                      ? 'text-foreground' 
+                      : isCompleted
+                      ? 'text-muted-foreground'
+                      : 'text-muted-foreground/70'
+                    }
+                  `}>
+                    {stepItem.label}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+        
+        {/* Step counter */}
+        <div className="mt-6 text-center">
+          <span className="text-sm text-muted-foreground">
+            Step {step} of {steps.length}
+          </span>
+        </div>
+      </div>
+    )
   }
 
   // Step 1 UI
   if (step === 1) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-100 dark:bg-gray-900 p-4">
-        <Card className="w-full max-w-2xl">
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <Card className="w-full max-w-2xl shadow-sm">
           <CardHeader>
-            <CardTitle className="text-2xl font-bold">Step 1: Upload File</CardTitle>
+            <CardTitle className="text-xl font-semibold">Step 1: Upload File</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4">
+            <ProgressIndicator />
+            <div className="grid gap-6">
               <div className="grid gap-2">
-                <Label htmlFor="file">Select File</Label>
-                <Input id="file" type="file" onChange={handleFileChange} />
+                <Label htmlFor="file" className="text-sm font-medium">
+                  Select File
+                </Label>
+                <div className="relative">
+                  <Input 
+                    id="file" 
+                    type="file" 
+                    onChange={handleFileChange}
+                    disabled={isUploading}
+                    className="cursor-pointer"
+                  />
+                  {isUploading && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-gray-800/80">
+                      <div className="flex items-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+                        <span className="text-sm text-muted-foreground">Uploading...</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-              {selectedFile && <p className="text-sm text-green-600">Selected file: {selectedFile.name}</p>}
-              <Button onClick={handleNext} disabled={!selectedFile || isUploading}>
-                Next
-              </Button>
+
+              {selectedFile && (
+                <div className="rounded-md border border-border bg-muted p-3">
+                  <span className="text-sm">Selected file: {selectedFile.name}</span>
+                </div>
+              )}
+
+              {isUploading && (
+                <div className="space-y-2">
+                  <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Uploading...</span>
+                    <span>{uploadProgress}%</span>
+                  </div>
+                  <Progress value={uploadProgress} className="h-2" />
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <Button 
+                  onClick={handleNext} 
+                  disabled={!selectedFile || isUploading}
+                  className="flex-1"
+                >
+                  {isUploading ? "Processing..." : "Next"}
+                </Button>
+                <Button 
+                  variant="outline" 
+                  onClick={handleSkip}
+                  disabled={isUploading}
+                >
+                  Skip
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -128,46 +307,50 @@ const Injest = () => {
   // Step 2 UI
   if (step === 2) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-100 dark:bg-gray-900 p-4">
-        <Card className="w-full max-w-2xl">
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <Card className="w-full max-w-4xl shadow-sm">
           <CardHeader>
-            <CardTitle className="text-2xl font-bold">Step 2: Enter Metadata</CardTitle>
+            <CardTitle className="text-xl font-semibold">Step 2: Enter Metadata</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <ProgressIndicator />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="grid gap-2 md:col-span-2">
-                <Label htmlFor="title">Title</Label>
+                <Label htmlFor="title" className="text-sm font-medium">Title</Label>
                 <Input
                   id="title"
-                  placeholder="Title"
-                  value={form.anonymized_title}
+                  placeholder="Enter document title"
+                  value={form.anonymized_title || ""}
                   onChange={(e) => setForm((f) => ({ ...f, anonymized_title: e.target.value }))}
                 />
               </div>
-              <div className="grid gap-2 md:col-span-1">
-                <Label htmlFor="year-of-study">Year of Study</Label>
+              
+              <div className="grid gap-2">
+                <Label htmlFor="year-of-study" className="text-sm font-medium">Year of Study</Label>
                 <Input
                   id="year-of-study"
                   type="number"
                   inputMode="numeric"
-                  placeholder="e.g., 2018"
-                  value={form.year_of_study}
+                  placeholder="e.g., 2024"
+                  value={form.year_of_study || ""}
                   onChange={(e) => setForm((f) => ({ ...f, year_of_study: e.target.value }))}
                 />
               </div>
-              <div className="grid gap-2 md:col-span-1">
-                <Label htmlFor="region">Region</Label>
+              
+              <div className="grid gap-2">
+                <Label htmlFor="region" className="text-sm font-medium">Region</Label>
                 <Input
                   id="region"
                   placeholder="e.g., Thailand"
-                  value={form.team_access_region}
+                  value={form.team_access_region || ""}
                   onChange={(e) => setForm((f) => ({ ...f, team_access_region: e.target.value }))}
                 />
               </div>
-              <div className="grid gap-2 md:col-span-1">
-                <Label htmlFor="client-category">Client Category</Label>
+              
+              <div className="grid gap-2">
+                <Label htmlFor="client-category" className="text-sm font-medium">Client Category</Label>
                 <Select
-                  value={form.client_category}
+                  value={form.client_category || ""}
                   onValueChange={(value) => setForm((f) => ({ ...f, client_category: value }))}
                 >
                   <SelectTrigger id="client-category" className="w-full">
@@ -182,27 +365,11 @@ const Injest = () => {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid gap-2 md:col-span-2">
-                <Label>Detected Company</Label>
-                {form.client_anonymized_name ? (
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center rounded-full bg-gray-200 px-3 py-1 text-sm font-medium dark:bg-gray-800">
-                      {form.client_anonymized_name}
-                    </span>
-                    {form.client_category ? (
-                      <span className="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-100">
-                        {form.client_category}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : (
-                  <span className="text-sm text-muted-foreground">No company detected</span>
-                )}
-              </div>
-              <div className="grid gap-2 md:col-span-1">
-                <Label htmlFor="study-type">Study Type</Label>
+              
+              <div className="grid gap-2">
+                <Label htmlFor="study-type" className="text-sm font-medium">Study Type</Label>
                 <Select
-                  value={form.study_type}
+                  value={form.study_type || ""}
                   onValueChange={(value) => setForm((f) => ({ ...f, study_type: value }))}
                 >
                   <SelectTrigger id="study-type" className="w-full">
@@ -217,8 +384,9 @@ const Injest = () => {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid gap-2 md:col-span-1">
-                <Label htmlFor="research-methodology">Research Methodology</Label>
+              
+              <div className="grid gap-2">
+                <Label htmlFor="research-methodology" className="text-sm font-medium">Research Methodology</Label>
                 <Select
                   value={form.research_methodologies[0] || ""}
                   onValueChange={(value) => setForm((f) => ({ ...f, research_methodologies: [value] }))}
@@ -235,8 +403,9 @@ const Injest = () => {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid gap-2 md:col-span-1">
-                <Label htmlFor="consumer-segment">Consumer Segment</Label>
+              
+              <div className="grid gap-2">
+                <Label htmlFor="consumer-segment" className="text-sm font-medium">Consumer Segment</Label>
                 <Select
                   value={form.consumer_segments[0] || ""}
                   onValueChange={(value) => setForm((f) => ({ ...f, consumer_segments: [value] }))}
@@ -253,8 +422,9 @@ const Injest = () => {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid gap-2 md:col-span-1">
-                <Label htmlFor="miscellaneous-tag">Miscellaneous Tag</Label>
+              
+              <div className="grid gap-2">
+                <Label htmlFor="miscellaneous-tag" className="text-sm font-medium">Miscellaneous Tag</Label>
                 <Select
                   value={form.miscellaneous_tags[0] || ""}
                   onValueChange={(value) => setForm((f) => ({ ...f, miscellaneous_tags: [value] }))}
@@ -271,12 +441,36 @@ const Injest = () => {
                   </SelectContent>
                 </Select>
               </div>
+              
+              <div className="grid gap-2 md:col-span-2">
+                <Label className="text-sm font-medium">Detected Company</Label>
+                {form.client_anonymized_name ? (
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center rounded-full bg-muted px-3 py-1 text-sm">
+                      {form.client_anonymized_name}
+                    </span>
+                    {form.client_category && (
+                      <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-xs">
+                        {form.client_category}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-sm text-muted-foreground">No company detected</span>
+                )}
+              </div>
             </div>
-            <div className="flex gap-2 mt-6">
-              <Button variant="outline" onClick={handlePrev}>
+            
+            <div className="flex gap-3 mt-8">
+              <Button variant="outline" onClick={handlePrev} className="flex-1">
                 Back
               </Button>
-              <Button onClick={handleNext}>Next</Button>
+              <Button variant="outline" onClick={handleSkip}>
+                Skip
+              </Button>
+              <Button onClick={handleNext} className="flex-1">
+                Next
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -284,32 +478,122 @@ const Injest = () => {
     )
   }
 
-  // Step 3 UI
+  // Step 3 UI - Company Jargons (moved earlier)
   if (step === 3) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-100 dark:bg-gray-900 p-4">
-        <Card className="w-full max-w-2xl">
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <Card className="w-full max-w-5xl shadow-sm">
           <CardHeader>
-            <CardTitle className="text-2xl font-bold">Step 3: Anonymized Text</CardTitle>
+            <CardTitle className="text-xl font-semibold">Step 3: Company Jargons</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="anonymized-text">Anonymized Text</Label>
-                <Textarea
-                  id="anonymized-text"
-                  rows={6}
-                  value={anonymizedText}
-                  onChange={(e) => setAnonymizedText(e.target.value)}
-                  placeholder="Enter or review anonymized text..."
-                />
-              </div>
+            <ProgressIndicator />
+            <div className="space-y-6">
+              {jargons.length === 0 && (
+                <div className="rounded-md border border-dashed border-border p-8 text-center">
+                  <p className="text-sm text-muted-foreground">No jargons defined yet. Add company-specific terms that need to be anonymized.</p>
+                </div>
+              )}
+              {jargons.map((jargon) => (
+                <div key={jargon.id} className="rounded-md border border-border bg-card p-4">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div className="grid gap-2">
+                      <Label htmlFor={`jargon-${jargon.id}`} className="text-sm font-medium">Company Jargon</Label>
+                      <Input id={`jargon-${jargon.id}`} placeholder="e.g., AcmeCorp, internal code name" value={jargon.jargon} onChange={(e) => updateJargon(jargon.id, 'jargon', e.target.value)} />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor={`replacement-${jargon.id}`} className="text-sm font-medium">Replacement</Label>
+                      <Input id={`replacement-${jargon.id}`} placeholder="e.g., Company A, Project Alpha" value={jargon.replacement} onChange={(e) => updateJargon(jargon.id, 'replacement', e.target.value)} />
+                    </div>
+                  </div>
+                  <div className="mt-3 flex justify-end">
+                    <Button variant="outline" size="sm" onClick={() => removeJargon(jargon.id)} className="text-destructive">Remove</Button>
+                  </div>
+                </div>
+              ))}
+              <Button variant="outline" onClick={addJargon} className="w-full border-dashed">Add Jargon Term</Button>
             </div>
-            <div className="flex gap-2 mt-6">
-              <Button variant="outline" onClick={handlePrev}>
+            
+            <div className="flex gap-3 mt-8">
+              <Button variant="outline" onClick={handlePrev} className="flex-1">
                 Back
               </Button>
-              <Button>Submit</Button>
+              <Button variant="outline" onClick={handleSkip}>
+                Skip
+              </Button>
+              <Button onClick={handleNext} className="flex-1">
+                Next
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  // Step 4 UI - Anonymized Text
+  if (step === 4) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <Card className="w-full max-w-4xl shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-xl font-semibold">Step 4: Anonymized Text</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ProgressIndicator />
+            <div className="grid gap-6">
+              <div className="grid gap-2">
+                <Label htmlFor="anonymized-text" className="text-sm font-medium">Anonymized Text</Label>
+                <div className="relative">
+                  <Textarea
+                    id="anonymized-text"
+                    rows={8}
+                    value={anonymizedText}
+                    onChange={(e) => setAnonymizedText(e.target.value)}
+                    placeholder="Enter or review anonymized text..."
+                    className="min-h-[200px]"
+                  />
+                  {isGeneratingText && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-gray-800/80">
+                      <div className="flex items-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+                        <span className="text-sm text-muted-foreground">Generating text...</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>{anonymizedText.length} characters</span>
+                  <span>Words: {anonymizedText.split(/\s+/).filter(word => word.length > 0).length}</span>
+                </div>
+              </div>
+
+              {!anonymizedText && (
+                <div className="rounded-md border border-dashed border-border p-8 text-center">
+                  <p className="mt-2 text-sm text-muted-foreground">No anonymized text available. You can enter text manually or generate it automatically.</p>
+                  <Button variant="outline" className="mt-4" onClick={() => {
+                    setIsGeneratingText(true)
+                    setTimeout(() => {
+                      setAnonymizedText("This is a sample anonymized text that would be generated from your document. The actual content would be processed and anonymized based on the metadata you provided.")
+                      setIsGeneratingText(false)
+                    }, 2000)
+                  }} disabled={isGeneratingText}>
+                    {isGeneratingText ? "Generating..." : "Generate Text"}
+                  </Button>
+                </div>
+              )}
+            </div>
+            
+            <div className="flex gap-3 mt-8">
+              <Button variant="outline" onClick={handlePrev} className="flex-1">
+                Back
+              </Button>
+              <Button variant="outline" onClick={handleSkip}>
+                Skip
+              </Button>
+              <Button onClick={handleSubmit} className="flex-1" disabled={isProcessing}>
+                {isProcessing ? (<><div className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>Processing...</>) : ("Submit")}
+              </Button>
             </div>
           </CardContent>
         </Card>
