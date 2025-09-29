@@ -3,8 +3,9 @@ from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
-from .models import ExtractMetadataResponse
+from .models import ExtractMetadataResponse, AnonymizeRequest, AnonymizeResponse, JargonReplacement
 from .services.pdf_service import PDFService
+from .services.gemini_service import anonymize_content
 
 # Initialize FastAPI app
 app = FastAPI(title=settings.API_TITLE, version=settings.API_VERSION)
@@ -65,6 +66,46 @@ async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataRespo
     )
 
 
+@app.post("/anonymize", response_model=AnonymizeResponse)
+async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
+    """Anonymize text content using Gemini AI with user-specified jargons and category."""
+    
+    try:
+        # Convert jargons to the format expected by the service
+        jargon_replacements = [
+            JargonReplacement(jargon=j.jargon, replacement=j.replacement) 
+            for j in request.jargons 
+            if j.jargon.strip() and j.replacement.strip()
+        ]
+        
+        # Anonymize the content
+        anonymized_content, error = anonymize_content(
+            content=request.content,
+            client_category=request.client_category,
+            jargons=jargon_replacements
+        )
+        
+        if error:
+            return AnonymizeResponse(
+                anonymized_content=request.content,  # Return original content on error
+                success=False,
+                errors=[error]
+            )
+        
+        return AnonymizeResponse(
+            anonymized_content=anonymized_content,
+            success=True,
+            errors=[]
+        )
+        
+    except Exception as e:
+        return AnonymizeResponse(
+            anonymized_content=request.content,
+            success=False,
+            errors=[f"Anonymization failed: {str(e)}"]
+        )
+
+
 @app.get("/")
 def root():
     """Root endpoint with API information."""
@@ -73,7 +114,8 @@ def root():
         "version": settings.API_VERSION,
         "endpoints": {
             "health": "/health",
-            "extract": "/extract-metadata"
+            "extract": "/extract-metadata",
+            "anonymize": "/anonymize"
         }
     }
 

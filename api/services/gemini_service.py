@@ -1,11 +1,11 @@
 import os
 import json
-from typing import Optional
+from typing import Optional, List, Tuple
 from google import genai
 from google.genai import types
 
 from ..config import settings
-from ..models import Metadata
+from ..models import Metadata, JargonReplacement
 
 
 def ensure_gemini_client():
@@ -143,3 +143,72 @@ def extract_metadata_with_gemini(images, temp_paths: list) -> tuple[Metadata, Op
         
     except Exception as e:
         return Metadata(), f"Gemini API error: {str(e)}"
+
+
+def anonymize_content(content: str, client_category: Optional[str] = None, jargons: List[JargonReplacement] = []) -> Tuple[str, str]:
+    """
+    Anonymize content by replacing personal details and company-specific jargons.
+    
+    Args:
+        content: The text content to anonymize
+        client_category: The category to replace company names with (e.g., "Technology Company")
+        jargons: List of jargon-replacement pairs
+        
+    Returns:
+        Tuple of (anonymized_content, error_message)
+    """
+    try:
+        client = ensure_gemini_client()
+        
+        # Build jargon replacement instructions
+        jargon_instructions = ""
+        if jargons:
+            jargon_instructions = "\n\nAdditionally, replace the following company-specific terms:\n"
+            for jargon in jargons:
+                if jargon.jargon.strip() and jargon.replacement.strip():
+                    jargon_instructions += f"- Replace '{jargon.jargon}' with '{jargon.replacement}'\n"
+        
+        # Build the prompt
+        prompt = f"""You are an expert at anonymizing business documents while preserving their meaning and structure. 
+
+Please anonymize the following content by:
+
+1. Replace any personal names (first names, last names, full names) with generic placeholders like "John Smith", "Jane Doe", etc.
+2. Replace any specific company names with the category: "{client_category or 'Company'}"
+3. Replace any specific product names with generic terms like "Product A", "Service B", etc.
+4. Replace any specific locations (addresses, building names) with generic terms like "Company Headquarters", "Main Office", etc.
+5. Replace any specific dates with relative terms like "recently", "last quarter", etc. (keep the year if it's important for context)
+6. Replace any specific financial figures with generic terms like "significant amount", "substantial investment", etc.
+7. Replace any specific project names with generic terms like "Project Alpha", "Initiative Beta", etc.
+{jargon_instructions}
+
+IMPORTANT RULES:
+- Preserve the original structure, formatting, and meaning of the document
+- Keep all technical terms and industry jargon that are not company-specific
+- Maintain the professional tone and style
+- Do not add any explanations or notes about the anonymization
+- Return only the anonymized content
+
+Content to anonymize:
+{content}"""
+
+        # Generate content using Gemini
+        response = client.models.generate_content(
+            model="gemini-1.5-flash",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.1,  # Low temperature for consistent results
+                max_output_tokens=8192,
+            )
+        )
+        
+        if response and response.candidates:
+            candidate = response.candidates[0]
+            if candidate.content and candidate.content.parts:
+                anonymized_content = candidate.content.parts[0].text.strip()
+                return anonymized_content, ""
+        
+        return content, "No valid response received from Gemini"
+        
+    except Exception as e:
+        return content, f"Anonymization error: {str(e)}"
