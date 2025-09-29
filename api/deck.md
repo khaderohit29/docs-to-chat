@@ -12,7 +12,6 @@ Founded: 2023
 
 Stage: Seed / early growth
 
-
 ---
 
 ## 2. The Opportunity
@@ -71,7 +70,6 @@ Products include: baked chips with millet blends, spiced nut mixes, taste-forwar
 * **Revenue streams:** Single purchases, subscriptions, wholesale to retailers, and limited-edition collaborations.
 * **Unit economics:** Target gross margins of 40–50% on DTC orders; slightly lower in wholesale but made up by volume.
 * **Customer LTV:** Drive through subscription retention, cross-sells, and seasonal product releases.
-
 ---
 
 ## 8. Traction & Milestones
@@ -161,3 +159,7 @@ Projected runway with raise: 18–24 months to reach the next milestone (nationa
 * Family Variety Pack — 6 single-serve flavors
 
 *End of deck*
+
+
+
+

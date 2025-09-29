@@ -46,6 +46,39 @@ const Injest = () => {
   ])
   const [isProcessing, setIsProcessing] = React.useState(false)
 
+  // Load deck.md content when reaching step 4
+  React.useEffect(() => {
+    if (step === 4 && !anonymizedText) {
+      loadDeckContent()
+    }
+  }, [step])
+
+  const loadDeckContent = async () => {
+    try {
+      const response = await fetch("http://localhost:8000/anonymize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          content: "Loading deck.md content...",
+          client_category: form.client_category || "Company",
+          jargons: []
+        })
+      })
+      
+      if (response.ok) {
+        const result = await response.json()
+        if (result.success) {
+          setAnonymizedText(result.anonymized_content)
+        }
+      }
+    } catch (error) {
+      console.error("Error loading deck content:", error)
+      const errorMessage = error instanceof Error ? error.message : String(error)
+      console.error("Error details:", errorMessage)
+    }
+  }
  
   const clientCategoryOptions = [
     "FMCG",
@@ -158,36 +191,50 @@ const Injest = () => {
       // Filter out empty jargons
       const validJargons = jargons.filter(j => j.jargon.trim() && j.replacement.trim())
       
+      // Prepare the request payload with all form data
+      const requestPayload = {
+        content: content,
+        client_category: form.client_category || "Company",
+        jargons: validJargons.map(j => ({
+          jargon: j.jargon,
+          replacement: j.replacement
+        }))
+      }
+      
+      console.log("Sending anonymization request:", requestPayload)
+      console.log("Jargons being sent:", validJargons)
+      console.log("Client category:", form.client_category)
+      
       // Call the anonymization API
       const response = await fetch("http://localhost:8000/anonymize", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          content: content,
-          client_category: form.client_category,
-          jargons: validJargons
-        })
+        body: JSON.stringify(requestPayload)
       })
       
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
+        const errorText = await response.text()
+        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`)
       }
       
       const result = await response.json()
+      console.log("Anonymization response:", result)
       
       if (result.success) {
         // Update the anonymized text with the result
         setAnonymizedText(result.anonymized_content)
         console.log("Anonymization successful:", result)
+        alert("Content anonymized successfully!")
       } else {
         console.error("Anonymization failed:", result.errors)
-        // You could show an error message to the user here
+        alert(`Anonymization failed: ${result.errors.join(", ")}`)
       }
     } catch (error) {
       console.error("Anonymization error:", error)
-      // You could show an error message to the user here
+      const errorMessage = error instanceof Error ? error.message : String(error)
+      alert(`Anonymization error: ${errorMessage}`)
     } finally {
       setIsProcessing(false)
     }
@@ -591,35 +638,72 @@ const Injest = () => {
               
               {!anonymizedText && (
                 <div className="rounded-md border border-dashed border-border p-8 text-center">
-                  <p className="mt-2 text-sm text-muted-foreground">No anonymized text available. Enter text manually or use the anonymization feature.</p>
-                  <Button 
-                    variant="outline" 
-                    className="mt-4" 
-                    onClick={() => {
-                      setAnonymizedText("Enter your content here to be anonymized. This text will be processed to replace personal details, company names, and jargon terms with generic alternatives.")
-                    }}
-                  >
-                    Add Sample Text
-                  </Button>
+                  <p className="mt-2 text-sm text-muted-foreground">No anonymized text available. Load content from deck.md or enter text manually.</p>
+                  <div className="mt-4 flex gap-2 justify-center">
+                    <Button 
+                      variant="outline" 
+                      onClick={loadDeckContent}
+                      disabled={isProcessing}
+                    >
+                      {isProcessing ? "Loading..." : "Load from deck.md"}
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      onClick={() => {
+                        setAnonymizedText("Enter your content here to be anonymized. This text will be processed to replace personal details, company names, and jargon terms with generic alternatives.")
+                      }}
+                    >
+                      Add Sample Text
+                    </Button>
+                  </div>
                 </div>
               )}
               
               {anonymizedText && (
-                <div className="mt-4 flex justify-center">
-                  <Button 
-                    onClick={handleSubmit}
-                    disabled={isProcessing}
-                    className="px-8"
-                  >
+                <div className="mt-4 space-y-4">
+                  {/* Show current anonymization settings */}
+                  <div className="rounded-md border border-border bg-muted p-4">
+                    <h4 className="text-sm font-medium mb-2">Anonymization Settings</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
+                      <div>
+                        <span className="text-muted-foreground">Client Category:</span> 
+                        <span className="ml-2 font-medium">{form.client_category || "Not specified"}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Jargons:</span> 
+                        <span className="ml-2 font-medium">{jargons.filter(j => j.jargon.trim() && j.replacement.trim()).length} terms</span>
+                      </div>
+                    </div>
+                    {jargons.filter(j => j.jargon.trim() && j.replacement.trim()).length > 0 && (
+                      <div className="mt-2">
+                        <span className="text-muted-foreground text-sm">Jargon replacements:</span>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {jargons.filter(j => j.jargon.trim() && j.replacement.trim()).map((j, index) => (
+                            <span key={index} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-xs">
+                              {j.jargon} → {j.replacement}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  
+                  <div className="flex justify-center">
+                    <Button 
+                      onClick={handleSubmit}
+                      disabled={isProcessing}
+                      className="px-8"
+                    >
                     {isProcessing ? (
                       <>
                         <div className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></div>
-                        Anonymizing...
+                        Processing Jargons & Anonymizing...
                       </>
                     ) : (
                       "Anonymize Content"
                     )}
-                  </Button>
+                    </Button>
+                  </div>
                 </div>
               )}
 

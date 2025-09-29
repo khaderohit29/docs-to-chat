@@ -158,17 +158,43 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
         Tuple of (anonymized_content, error_message)
     """
     try:
-        client = ensure_gemini_client()
+        # Step 1: Do exact string replacement for jargons FIRST
+        processed_content = content
+        jargon_replacements_made = []
         
-        # Build jargon replacement instructions
-        jargon_instructions = ""
         if jargons:
-            jargon_instructions = "\n\nAdditionally, replace the following company-specific terms:\n"
+            print(f"🔧 Pre-processing {len(jargons)} jargon replacements...")
             for jargon in jargons:
                 if jargon.jargon.strip() and jargon.replacement.strip():
-                    jargon_instructions += f"- Replace '{jargon.jargon}' with '{jargon.replacement}'\n"
+                    original_jargon = jargon.jargon.strip()
+                    replacement = jargon.replacement.strip()
+                    
+                    # Count occurrences before replacement
+                    count_before = processed_content.count(original_jargon)
+                    
+                    # Perform case-insensitive replacement
+                    import re
+                    pattern = re.compile(re.escape(original_jargon), re.IGNORECASE)
+                    processed_content = pattern.sub(replacement, processed_content)
+                    
+                    # Count occurrences after replacement
+                    count_after = processed_content.count(replacement)
+                    replacements_made = count_before
+                    
+                    jargon_replacements_made.append({
+                        'jargon': original_jargon,
+                        'replacement': replacement,
+                        'count': replacements_made
+                    })
+                    
+                    print(f"  ✓ Replaced '{original_jargon}' → '{replacement}' ({replacements_made} times)")
         
-        # Build the prompt
+        print(f"🔧 Jargon pre-processing complete. {len(jargon_replacements_made)} terms processed.")
+        
+        # Step 2: Use LLM for other anonymization tasks
+        client = ensure_gemini_client()
+        
+        # Build the prompt (no jargon instructions since we already did exact replacement)
         prompt = f"""You are an expert at anonymizing business documents while preserving their meaning and structure. 
 
 Please anonymize the following content by:
@@ -180,7 +206,6 @@ Please anonymize the following content by:
 5. Replace any specific dates with relative terms like "recently", "last quarter", etc. (keep the year if it's important for context)
 6. Replace any specific financial figures with generic terms like "significant amount", "substantial investment", etc.
 7. Replace any specific project names with generic terms like "Project Alpha", "Initiative Beta", etc.
-{jargon_instructions}
 
 IMPORTANT RULES:
 - Preserve the original structure, formatting, and meaning of the document
@@ -190,11 +215,13 @@ IMPORTANT RULES:
 - Return only the anonymized content
 
 Content to anonymize:
-{content}"""
+{processed_content}"""
 
+        print(f"🤖 Sending to LLM for additional anonymization...")
+        
         # Generate content using Gemini
         response = client.models.generate_content(
-            model="gemini-1.5-flash",
+            model="gemini-2.5-flash",
             contents=prompt,
             config=types.GenerateContentConfig(
                 temperature=0.1,  # Low temperature for consistent results
@@ -206,9 +233,10 @@ Content to anonymize:
             candidate = response.candidates[0]
             if candidate.content and candidate.content.parts:
                 anonymized_content = candidate.content.parts[0].text.strip()
+                print(f"✅ Anonymization complete. Jargon replacements: {jargon_replacements_made}")
                 return anonymized_content, ""
         
-        return content, "No valid response received from Gemini"
+        return processed_content, "No valid response received from Gemini"
         
     except Exception as e:
         return content, f"Anonymization error: {str(e)}"

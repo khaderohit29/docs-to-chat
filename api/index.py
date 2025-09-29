@@ -70,24 +70,43 @@ async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataRespo
 async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
     """Anonymize text content using Gemini AI with user-specified jargons and category."""
     
+    # For testing purposes - use hardcoded content from deck.md
     try:
-        # Convert jargons to the format expected by the service
+        import os
+        # Get the directory where this file is located (api directory)
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        deck_path = os.path.join(current_dir, "deck.md")
+        
+        with open(deck_path, "r", encoding="utf-8") as file:
+            request.content = file.read()
+        print(f"🧪 Using hardcoded content from deck.md ({len(request.content)} characters)")
+    except Exception as e:
+        print(f"⚠️  Error reading deck.md: {e}, using request content instead")
+    
+    try:
         jargon_replacements = [
             JargonReplacement(jargon=j.jargon, replacement=j.replacement) 
             for j in request.jargons 
             if j.jargon.strip() and j.replacement.strip()
         ]
         
-        # Anonymize the content
         anonymized_content, error = anonymize_content(
             content=request.content,
             client_category=request.client_category,
             jargons=jargon_replacements
         )
         
+        # Debug logging
+        print(f"🔍 Debug - anonymized_content type: {type(anonymized_content)}")
+        print(f"🔍 Debug - anonymized_content length: {len(anonymized_content) if anonymized_content else 0}")
+        print(f"🔍 Debug - anonymized_content preview: {str(anonymized_content)[:100]}...")
+        print(f"🔍 Debug - error: {error}")
+        if error:
+            print(f"🔍 Debug - Error details: {error}")
+        
         if error:
             return AnonymizeResponse(
-                anonymized_content=request.content,  # Return original content on error
+                anonymized_content=request.content, 
                 success=False,
                 errors=[error]
             )
