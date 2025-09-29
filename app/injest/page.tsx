@@ -39,15 +39,14 @@ const Injest = () => {
   
   // Step 3: Anonymized text
   const [anonymizedText, setAnonymizedText] = React.useState("")
-  const [isGeneratingText, setIsGeneratingText] = React.useState(false)
   
   // Step 4: Company jargons
-  const [jargons, setJargons] = React.useState<Array<{id: string, jargon: string, replacement: string}>>([])
+  const [jargons, setJargons] = React.useState<Array<{id: string, jargon: string, replacement: string}>>([
+    { id: 'default-1', jargon: '', replacement: '' }
+  ])
   const [isProcessing, setIsProcessing] = React.useState(false)
 
-  // Options for dropdowns (from image)
-  const yearOptions = ["2023", "2024-2025"]
-  const marketOptions = ["Thailand", "Italy", "China", "India"]
+ 
   const clientCategoryOptions = [
     "FMCG",
     "Automotive",
@@ -152,12 +151,46 @@ const Injest = () => {
 
   const handleSubmit = async () => {
     setIsProcessing(true)
-    // Simulate processing
-    setTimeout(() => {
+    try {
+      // Prepare the content for anonymization
+      const content = anonymizedText || "Please provide content to anonymize."
+      
+      // Filter out empty jargons
+      const validJargons = jargons.filter(j => j.jargon.trim() && j.replacement.trim())
+      
+      // Call the anonymization API
+      const response = await fetch("http://localhost:8000/anonymize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          content: content,
+          client_category: form.client_category,
+          jargons: validJargons
+        })
+      })
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`)
+      }
+      
+      const result = await response.json()
+      
+      if (result.success) {
+        // Update the anonymized text with the result
+        setAnonymizedText(result.anonymized_content)
+        console.log("Anonymization successful:", result)
+      } else {
+        console.error("Anonymization failed:", result.errors)
+        // You could show an error message to the user here
+      }
+    } catch (error) {
+      console.error("Anonymization error:", error)
+      // You could show an error message to the user here
+    } finally {
       setIsProcessing(false)
-      // Handle final submission
-      console.log("Form submitted:", { form, anonymizedText, jargons })
-    }, 2000)
+    }
   }
 
   // Clean progress indicator component
@@ -489,11 +522,6 @@ const Injest = () => {
           <CardContent>
             <ProgressIndicator />
             <div className="space-y-6">
-              {jargons.length === 0 && (
-                <div className="rounded-md border border-dashed border-border p-8 text-center">
-                  <p className="text-sm text-muted-foreground">No jargons defined yet. Add company-specific terms that need to be anonymized.</p>
-                </div>
-              )}
               {jargons.map((jargon) => (
                 <div key={jargon.id} className="rounded-md border border-border bg-card p-4">
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -553,35 +581,48 @@ const Injest = () => {
                     placeholder="Enter or review anonymized text..."
                     className="min-h-[200px]"
                   />
-                  {isGeneratingText && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-gray-800/80">
-                      <div className="flex items-center gap-2">
-                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
-                        <span className="text-sm text-muted-foreground">Generating text...</span>
-                      </div>
-                    </div>
-                  )}
+    
                 </div>
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>{anonymizedText.length} characters</span>
                   <span>Words: {anonymizedText.split(/\s+/).filter(word => word.length > 0).length}</span>
                 </div>
               </div>
-
+              
               {!anonymizedText && (
                 <div className="rounded-md border border-dashed border-border p-8 text-center">
-                  <p className="mt-2 text-sm text-muted-foreground">No anonymized text available. You can enter text manually or generate it automatically.</p>
-                  <Button variant="outline" className="mt-4" onClick={() => {
-                    setIsGeneratingText(true)
-                    setTimeout(() => {
-                      setAnonymizedText("This is a sample anonymized text that would be generated from your document. The actual content would be processed and anonymized based on the metadata you provided.")
-                      setIsGeneratingText(false)
-                    }, 2000)
-                  }} disabled={isGeneratingText}>
-                    {isGeneratingText ? "Generating..." : "Generate Text"}
+                  <p className="mt-2 text-sm text-muted-foreground">No anonymized text available. Enter text manually or use the anonymization feature.</p>
+                  <Button 
+                    variant="outline" 
+                    className="mt-4" 
+                    onClick={() => {
+                      setAnonymizedText("Enter your content here to be anonymized. This text will be processed to replace personal details, company names, and jargon terms with generic alternatives.")
+                    }}
+                  >
+                    Add Sample Text
                   </Button>
                 </div>
               )}
+              
+              {anonymizedText && (
+                <div className="mt-4 flex justify-center">
+                  <Button 
+                    onClick={handleSubmit}
+                    disabled={isProcessing}
+                    className="px-8"
+                  >
+                    {isProcessing ? (
+                      <>
+                        <div className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></div>
+                        Anonymizing...
+                      </>
+                    ) : (
+                      "Anonymize Content"
+                    )}
+                  </Button>
+                </div>
+              )}
+
             </div>
             
             <div className="flex gap-3 mt-8">
