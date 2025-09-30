@@ -1,6 +1,7 @@
 "use client"
 
 import React from "react"
+import { useAnonymize, useGenerateDescription, useExtractMetadata } from "./hooks"
 import { useSearchParams, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,8 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 
-// Centralized API base to avoid hardcoding URLs
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
+
 
 const Injest = () => {
   const router = useRouter()
@@ -55,6 +55,18 @@ const Injest = () => {
   const [descriptionError, setDescriptionError] = React.useState<string>("")
 
 
+  // Activity log entries
+  const [activity, setActivity] = React.useState<Array<{ id: string, kind: 'info'|'success'|'error', message: string, createdAt: number }>>([])
+  const pushActivity = (kind: 'info'|'success'|'error', message: string) => {
+    const now = Date.now()
+    setActivity(prev => [{ id: now.toString(), kind, message, createdAt: now }, ...prev].slice(0, 50))
+  }
+
+  // TanStack Query hooks
+  const generateDescriptionMutation = useGenerateDescription()
+  const anonymizeMutation = useAnonymize()
+  const extractMetadataMutation = useExtractMetadata()
+
   // Generate description function
   const generateDescription = async () => {
     if (!selectedFile) {
@@ -66,28 +78,16 @@ const Injest = () => {
     setDescriptionError("")
     
     try {
-      const formData = new FormData()
-      formData.append("file", selectedFile)
-      
-      console.log("🔄 Generating document description...")
-      const response = await fetch(`${API_BASE}/generate-description`, {
-        method: "POST",
-        body: formData,
-      })
-      
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`)
-      }
-      
-      const result = await response.json()
-      console.log("✅ Description generated:", result.description.substring(0, 100) + "...")
+      pushActivity('info', 'Generating document description...')
+      const result = await generateDescriptionMutation.mutateAsync(selectedFile)
+      pushActivity('success', 'Description generated successfully')
       
       setDocumentDescription(result.description)
       setDescriptionError("")
       
     } catch (error) {
       console.error("❌ Description generation failed:", error)
+      pushActivity('error', `Description generation failed: ${error instanceof Error ? error.message : String(error)}`)
       setDescriptionError(error instanceof Error ? error.message : String(error))
     } finally {
       setIsGeneratingDescription(false)
@@ -104,33 +104,24 @@ const Injest = () => {
     setIsProcessing(true)
     try {
       const validJargons = jargons.filter(j => j.jargon.trim() && j.replacement.trim())
-      const response = await fetch(`${API_BASE}/anonymize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: documentDescription,
-          client_category: form.client_category || "Company",
-          jargons: validJargons,
-          document_description: documentDescription.substring(0, 500)
-        })
+      const result = await anonymizeMutation.mutateAsync({
+        content: documentDescription,
+        client_category: form.client_category || "Company",
+        jargons: validJargons,
+        document_description: documentDescription.substring(0, 500)
       })
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`)
-      }
-
-      const result = await response.json()
       if (result.success) {
         setAnonymizedText(result.anonymized_content)
-        console.log("✅ Content anonymized successfully")
+        pushActivity('success', 'Content anonymized successfully')
       } else {
         console.error("❌ Anonymization failed:", result.errors)
+        pushActivity('error', `Anonymization failed: ${result.errors?.join(', ')}`)
         alert(`Anonymization failed: ${result.errors.join(", ")}`)
       }
     } catch (error) {
       console.error("❌ Error anonymizing content:", error)
       const errorMessage = error instanceof Error ? error.message : String(error)
+      pushActivity('error', `Anonymization failed: ${errorMessage}`)
       alert(`Anonymization failed: ${errorMessage}`)
     } finally {
       setIsProcessing(false)
@@ -198,14 +189,7 @@ const Injest = () => {
         })
       }, 200)
 
-      const formData = new FormData()
-      formData.append("file", file)
-      const res = await fetch(`${API_BASE}/extract-metadata`, {
-        method: "POST",
-        body: formData,
-      })
-      if (!res.ok) throw new Error(await res.text())
-      const data = await res.json()
+      const data = await extractMetadataMutation.mutateAsync(file)
       const meta = data?.metadata || {}
       setForm((f) => ({
         ...f,
@@ -534,6 +518,30 @@ const Injest = () => {
     )
   }
 
+  // Activity Log UI
+  const ActivityLog = () => {
+    if (activity.length === 0) return null
+    return (
+      <div className="rounded-md border border-border bg-card p-3 mb-6">
+        <h4 className="text-sm font-medium mb-2">Activity</h4>
+        <div className="max-h-40 overflow-auto space-y-1 text-xs">
+          {activity.map(entry => {
+            const color = entry.kind === 'success' ? 'text-green-700' : entry.kind === 'error' ? 'text-red-700' : 'text-muted-foreground'
+            const icon = entry.kind === 'success' ? '✅' : entry.kind === 'error' ? '⚠️' : 'ℹ️'
+            const time = new Date(entry.createdAt).toLocaleTimeString()
+            return (
+              <div key={entry.id} className={`flex items-center gap-2 ${color}`}>
+                <span className="shrink-0">{icon}</span>
+                <span className="flex-1">{entry.message}</span>
+                <span className="text-[10px] text-muted-foreground shrink-0">{time}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
   // Step 2 UI
   if (step === 2) {
     return (
@@ -546,6 +554,7 @@ const Injest = () => {
             <ProgressIndicator />
             <StatusHeader />
             <DescriptionStatusDisplay />
+            <ActivityLog />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="grid gap-2 md:col-span-2">
                 <Label htmlFor="title" className="text-sm font-medium">Title</Label>
@@ -722,6 +731,7 @@ const Injest = () => {
             <ProgressIndicator />
             <StatusHeader />
             <DescriptionStatusDisplay />
+            <ActivityLog />
             <div className="space-y-6">
               {jargons.map((jargon) => (
                 <div key={jargon.id} className="rounded-md border border-border bg-card p-4">
@@ -750,8 +760,8 @@ const Injest = () => {
               <Button variant="outline" onClick={handleSkip}>
                 Skip
               </Button>
-              <Button onClick={handleNext} className="flex-1">
-                Next
+              <Button onClick={() => { runAnonymization().finally(() => handleNext()) }} className="flex-1" disabled={isProcessing}>
+                {isProcessing ? 'Anonymizing…' : 'Next'}
               </Button>
             </div>
           </CardContent>
@@ -772,6 +782,7 @@ const Injest = () => {
             <ProgressIndicator />
             <StatusHeader />
             <DescriptionStatusDisplay />
+            <ActivityLog />
             <div className="grid gap-6">
               <div className="grid gap-2">
                 <Label htmlFor="anonymized-text" className="text-sm font-medium">Anonymized Text</Label>
