@@ -7,6 +7,8 @@ from .models import ExtractMetadataResponse, AnonymizeRequest, AnonymizeResponse
 from .services.pdf_service import PDFService
 from .services.gemini_service import anonymize_content
 
+
+
 # Initialize FastAPI app
 app = FastAPI(title=settings.API_TITLE, version=settings.API_VERSION)
 
@@ -56,13 +58,14 @@ async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataRespo
     # Extract metadata using service
     pages, metadata, errors = pdf_service.extract_metadata_from_pdf(pdf_data, file.filename)
     
-    # Return response
+    # Return response without background job
     return ExtractMetadataResponse(
         filename=file.filename,
         pages=pages,
         combined_text="",  # Not implemented in this version
         metadata=metadata,
-        errors=errors
+        errors=errors,
+        description_job_id=None  # No background job
     )
 
 
@@ -70,19 +73,7 @@ async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataRespo
 async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
     """Anonymize text content using Gemini AI with user-specified jargons and category."""
     
-    # For testing purposes - use hardcoded content from deck.md
-    try:
-        import os
-        # Get the directory where this file is located (api directory)
-        current_dir = os.path.dirname(os.path.abspath(__file__))
-        deck_path = os.path.join(current_dir, "deck.md")
-        
-        with open(deck_path, "r", encoding="utf-8") as file:
-            request.content = file.read()
-        print(f"🧪 Using hardcoded content from deck.md ({len(request.content)} characters)")
-    except Exception as e:
-        print(f"⚠️  Error reading deck.md: {e}, using request content instead")
-    
+   
     try:
         jargon_replacements = [
             JargonReplacement(jargon=j.jargon, replacement=j.replacement) 
@@ -93,7 +84,8 @@ async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
         anonymized_content, error = anonymize_content(
             content=request.content,
             client_category=request.client_category,
-            jargons=jargon_replacements
+            jargons=jargon_replacements,
+            document_description=request.document_description
         )
         
         # Debug logging
@@ -125,6 +117,52 @@ async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
         )
 
 
+@app.post("/generate-description")
+async def generate_description(file: UploadFile = File(...)) -> Dict[str, str]:
+    """Generate document description by analyzing ALL pages of the uploaded PDF."""
+    
+    # Validate file
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Filename is required")
+    
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(
+            status_code=415, 
+            detail="Only PDF files are supported"
+        )
+    
+    # Read PDF data
+    try:
+        pdf_data = await file.read()
+    except Exception as e:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Failed to read uploaded file: {str(e)}"
+        )
+    
+    print(f"📄 Starting description generation for: {file.filename}")
+    
+    try:
+        # Generate description using ALL pages from PDF
+        description, error = pdf_service.generate_document_description(pdf_data, file.filename)
+        
+        if error:
+            print(f"❌ Description generation failed: {error}")
+            raise HTTPException(status_code=500, detail=f"Description generation failed: {error}")
+        
+        print(f"✅ Description generated successfully ({len(description)} characters)")
+        return {
+            "description": description,
+            "success": "true"
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Unexpected error in description generation: {e}")
+        raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
+
+
 @app.get("/")
 def root():
     """Root endpoint with API information."""
@@ -134,7 +172,8 @@ def root():
         "endpoints": {
             "health": "/health",
             "extract": "/extract-metadata",
-            "anonymize": "/anonymize"
+            "anonymize": "/anonymize",
+            "generate_description": "/generate-description"
         }
     }
 

@@ -45,6 +45,11 @@ const Injest = () => {
     { id: 'default-1', jargon: '', replacement: '' }
   ])
   const [isProcessing, setIsProcessing] = React.useState(false)
+  
+  // Document description tracking
+  const [documentDescription, setDocumentDescription] = React.useState<string>("")
+  const [isGeneratingDescription, setIsGeneratingDescription] = React.useState(false)
+  const [descriptionError, setDescriptionError] = React.useState<string>("")
 
   // Load deck.md content when reaching step 4
   React.useEffect(() => {
@@ -52,6 +57,45 @@ const Injest = () => {
       loadDeckContent()
     }
   }, [step])
+
+  // Generate description function
+  const generateDescription = async () => {
+    if (!selectedFile) {
+      alert("Please upload a file first")
+      return
+    }
+
+    setIsGeneratingDescription(true)
+    setDescriptionError("")
+    
+    try {
+      const formData = new FormData()
+      formData.append("file", selectedFile)
+      
+      console.log("🔄 Generating document description...")
+      const response = await fetch("http://localhost:8000/generate-description", {
+        method: "POST",
+        body: formData,
+      })
+      
+      if (!response.ok) {
+        const errorText = await response.text()
+        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`)
+      }
+      
+      const result = await response.json()
+      console.log("✅ Description generated:", result.description.substring(0, 100) + "...")
+      
+      setDocumentDescription(result.description)
+      setDescriptionError("")
+      
+    } catch (error) {
+      console.error("❌ Description generation failed:", error)
+      setDescriptionError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setIsGeneratingDescription(false)
+    }
+  }
 
   const loadDeckContent = async () => {
     try {
@@ -159,6 +203,8 @@ const Injest = () => {
         client_category: meta.company_category || f.client_category,
       }))
       
+      // No background job anymore
+      
       setUploadProgress(100)
       setTimeout(() => {
         router.push(`?step=${2}${id ? `&id=${id}` : ""}`)
@@ -198,7 +244,8 @@ const Injest = () => {
         jargons: validJargons.map(j => ({
           jargon: j.jargon,
           replacement: j.replacement
-        }))
+        })),
+        document_description: documentDescription || undefined
       }
       
       console.log("Sending anonymization request:", requestPayload)
@@ -384,6 +431,62 @@ const Injest = () => {
     )
   }
 
+  // Description Status Component
+  const DescriptionStatusDisplay = () => {
+    return (
+      <div className="rounded-md border border-border bg-muted p-4 mb-6">
+        <h4 className="text-sm font-medium mb-2">Document Analysis</h4>
+        
+        {!documentDescription && !isGeneratingDescription && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Generate a comprehensive description of your document to improve anonymization quality.
+            </p>
+            <Button 
+              onClick={generateDescription}
+              disabled={!selectedFile}
+              className="w-full"
+            >
+              {!selectedFile ? "Upload a file first" : "Generate Document Description"}
+            </Button>
+          </div>
+        )}
+        
+        {isGeneratingDescription && (
+          <div className="flex items-center gap-2">
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+            <span className="text-sm text-blue-600">Analyzing document pages with AI...</span>
+          </div>
+        )}
+        
+        {descriptionError && (
+          <div className="mt-2 text-xs text-red-600 bg-red-50 p-2 rounded">
+            <strong>Error:</strong> {descriptionError}
+          </div>
+        )}
+        
+        {documentDescription && (
+          <div className="space-y-2">
+            <div className="text-xs text-green-600 bg-green-50 p-2 rounded">
+              <strong>✅ Description ready:</strong> Document analysis complete and will be used for enhanced anonymization.
+            </div>
+            <div className="text-xs text-muted-foreground">
+              <strong>Preview:</strong> {documentDescription.substring(0, 150)}...
+            </div>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => setDocumentDescription("")}
+              className="w-full"
+            >
+              Regenerate Description
+            </Button>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   // Step 2 UI
   if (step === 2) {
     return (
@@ -394,6 +497,7 @@ const Injest = () => {
           </CardHeader>
           <CardContent>
             <ProgressIndicator />
+            <DescriptionStatusDisplay />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="grid gap-2 md:col-span-2">
                 <Label htmlFor="title" className="text-sm font-medium">Title</Label>
@@ -568,6 +672,7 @@ const Injest = () => {
           </CardHeader>
           <CardContent>
             <ProgressIndicator />
+            <DescriptionStatusDisplay />
             <div className="space-y-6">
               {jargons.map((jargon) => (
                 <div key={jargon.id} className="rounded-md border border-border bg-card p-4">
@@ -616,6 +721,7 @@ const Injest = () => {
           </CardHeader>
           <CardContent>
             <ProgressIndicator />
+            <DescriptionStatusDisplay />
             <div className="grid gap-6">
               <div className="grid gap-2">
                 <Label htmlFor="anonymized-text" className="text-sm font-medium">Anonymized Text</Label>
@@ -664,7 +770,7 @@ const Injest = () => {
                   {/* Show current anonymization settings */}
                   <div className="rounded-md border border-border bg-muted p-4">
                     <h4 className="text-sm font-medium mb-2">Anonymization Settings</h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm">
                       <div>
                         <span className="text-muted-foreground">Client Category:</span> 
                         <span className="ml-2 font-medium">{form.client_category || "Not specified"}</span>
@@ -672,6 +778,12 @@ const Injest = () => {
                       <div>
                         <span className="text-muted-foreground">Jargons:</span> 
                         <span className="ml-2 font-medium">{jargons.filter(j => j.jargon.trim() && j.replacement.trim()).length} terms</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">AI Context:</span> 
+                        <span className={`ml-2 font-medium ${documentDescription ? 'text-green-600' : 'text-gray-400'}`}>
+                          {documentDescription ? 'Enhanced' : 'Basic'}
+                        </span>
                       </div>
                     </div>
                     {jargons.filter(j => j.jargon.trim() && j.replacement.trim()).length > 0 && (

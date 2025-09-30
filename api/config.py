@@ -5,7 +5,6 @@ load_dotenv()
 
 
 class Settings:
-    # API Configuration
     API_TITLE = "Quantum PDF Metadata Extractor"
     API_VERSION = "2.0.0"
     PORT = int(os.getenv("PORT", "8000"))
@@ -15,7 +14,7 @@ class Settings:
     
     # Gemini Configuration
     GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
     
     # Image Processing Configuration
     MAX_IMAGE_SIDE_PX = 1600

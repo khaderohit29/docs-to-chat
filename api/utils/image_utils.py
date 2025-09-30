@@ -1,7 +1,6 @@
 import os
 import io
-import tempfile
-from typing import List
+from typing import List, Tuple
 from PIL import Image
 import fitz
 
@@ -58,26 +57,78 @@ def extract_pages_as_images(pdf_data: bytes, max_pages: int = 2) -> tuple[List[I
     return images, errors
 
 
+
+
 def save_images_temporarily(images: List[Image.Image], filename_base: str) -> List[str]:
-    """Save PIL Images to temporary files and return paths."""
+    """Save PIL Images to temporary folder in the API directory and return paths."""
     temp_paths = []
     
+    # Create temp_images directory in the API folder
+    api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    temp_dir = os.path.join(api_dir, "temp_images")
+    os.makedirs(temp_dir, exist_ok=True)
+    
     for i, image in enumerate(images):
-        with tempfile.NamedTemporaryFile(
-            suffix=f"_{filename_base}_page_{i+1}.png", 
-            delete=False
-        ) as temp_file:
-            image.save(temp_file.name, format="PNG")
-            temp_paths.append(temp_file.name)
+        temp_filename = f"{filename_base}_page_{i+1}.png"
+        temp_path = os.path.join(temp_dir, temp_filename)
+        
+        try:
+            image.save(temp_path, format="PNG")
+            temp_paths.append(temp_path)
+        except Exception as e:
+            print(f"Failed to save image {i+1}: {str(e)}")
     
     return temp_paths
 
 
+def get_temp_images(filename_base: str) -> Tuple[List[str], List[str]]:
+    """Get image paths from temp_images folder for a given filename base."""
+    image_paths = []
+    errors = []
+    
+    # Get temp_images directory path
+    api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    temp_images_dir = os.path.join(api_dir, "temp_images")
+    
+    if not os.path.exists(temp_images_dir):
+        errors.append(f"Temp images directory does not exist: {temp_images_dir}")
+        return image_paths, errors
+    
+    # Find all images for this filename base
+    try:
+        for filename in os.listdir(temp_images_dir):
+            if filename.startswith(filename_base) and filename.endswith('.png'):
+                image_path = os.path.join(temp_images_dir, filename)
+                if os.path.isfile(image_path):
+                    image_paths.append(image_path)
+        
+        # Sort by page number to ensure correct order
+        image_paths.sort(key=lambda x: int(x.split('_page_')[1].split('.')[0]) if '_page_' in x else 0)
+        
+    except Exception as e:
+        errors.append(f"Failed to read from temp_images directory: {str(e)}")
+    
+    return image_paths, errors
+
+
 def cleanup_temp_files(file_paths: List[str]) -> None:
-    """Clean up temporary files."""
+    """Clean up temporary files and remove temp directory if empty."""
+    temp_dir = None
+    
     for path in file_paths:
         try:
             if os.path.exists(path):
+                # Store the temp directory path for later cleanup
+                if temp_dir is None:
+                    temp_dir = os.path.dirname(path)
                 os.unlink(path)
         except Exception:
             print(f"Failed to delete temporary file: {path}")
+    
+    # Remove the temp directory if it exists and is empty
+    if temp_dir and os.path.exists(temp_dir):
+        try:
+            if not os.listdir(temp_dir):  # Directory is empty
+                os.rmdir(temp_dir)
+        except Exception:
+            pass  # Ignore errors when removing directory

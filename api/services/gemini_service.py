@@ -145,7 +145,7 @@ def extract_metadata_with_gemini(images, temp_paths: list) -> tuple[Metadata, Op
         return Metadata(), f"Gemini API error: {str(e)}"
 
 
-def anonymize_content(content: str, client_category: Optional[str] = None, jargons: List[JargonReplacement] = []) -> Tuple[str, str]:
+def anonymize_content(content: str, client_category: Optional[str] = None, jargons: List[JargonReplacement] = [], document_description: Optional[str] = None) -> Tuple[str, str]:
     """
     Anonymize content by replacing personal details and company-specific jargons.
     
@@ -153,6 +153,7 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
         content: The text content to anonymize
         client_category: The category to replace company names with (e.g., "Technology Company")
         jargons: List of jargon-replacement pairs
+        document_description: Optional description to provide context for better anonymization
         
     Returns:
         Tuple of (anonymized_content, error_message)
@@ -194,8 +195,17 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
         # Step 2: Use LLM for other anonymization tasks
         client = ensure_gemini_client()
         
-        # Build the prompt (no jargon instructions since we already did exact replacement)
-        prompt = f"""You are an expert at anonymizing business documents while preserving their meaning and structure. 
+        # Build the prompt with optional context
+        context_info = ""
+        if document_description:
+            context_info = f"""
+
+Context about this document:
+{document_description}
+
+Use this context to make more informed anonymization decisions."""
+
+        prompt = f"""You are an expert at anonymizing business documents while preserving their meaning and structure.{context_info}
 
 Please anonymize the following content by:
 
@@ -221,7 +231,7 @@ Content to anonymize:
         
         # Generate content using Gemini
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model=settings.GEMINI_MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
                 temperature=0.1,  # Low temperature for consistent results
@@ -240,3 +250,261 @@ Content to anonymize:
         
     except Exception as e:
         return content, f"Anonymization error: {str(e)}"
+
+
+def analyze_single_page(image_path: str, page_number: int) -> Tuple[str, Optional[str]]:
+    """
+    Generate a detailed description of a single PDF page using Gemini vision.
+    
+    Args:
+        image_path: Path to the image file to analyze
+        page_number: Page number for context
+        
+    Returns:
+        Tuple of (description, error_message)
+    """
+    if not image_path or not os.path.exists(image_path):
+        return "", f"Image file not found: {image_path}"
+    
+    try:
+        client = ensure_gemini_client()
+    except Exception as e:
+        return "", str(e)
+    
+    try:
+        # Read the image file
+        with open(image_path, 'rb') as f:
+            img_bytes = f.read()
+        
+        # Validate image size
+        if len(img_bytes) == 0:
+            return "", f"Page {page_number}: Empty image file"
+        if len(img_bytes) > 20 * 1024 * 1024:  # 20MB limit
+            return "", f"Page {page_number}: Image file too large ({len(img_bytes)} bytes)"
+        
+        contents = [
+            """ Role: Expert OCR Transcription Agent
+
+Your task is to transcribe the content from image pages with the highest possible accuracy.
+
+## Core Principles
+- **Exact Transcription:** Retain all text *exactly* as it appears. Do not paraphrase, summarize, or omit any content.
+- **Preserve Formatting:** Maintain original formatting like bolding, italics, and lists where possible.
+- **Completeness:** Extract and transcribe all available information from the image.
+
+## Content-Specific Instructions
+
+### Text
+- Transcribe all standard text verbatim.
+- Use Markdown headings beginning at level 2 (##) and using lower levels as needed
+- Do NOT wrap content in ```markdown code blocks
+
+### Tables
+- Recreate tables using structured Markdown table syntax.
+
+### Images & Figures
+- For relevant images, provide a concise, one-sentence description of their informational content.
+- Prefix the description with `Image Description:`.
+- Ignore purely decorative or irrelevant visual elements.
+
+### Charts & Diagrams
+- Transcribe charts and diagrams using `Mermaid` syntax.
+- Enclose the Mermaid code in a ```mermaid code block.
+
+## Output Format
+Return clean, properly formatted content without any wrapper code blocks. Structure your output clearly using Markdown for headings, tables, and formatting.""",
+            
+            types.Part.from_bytes(
+                data=img_bytes,
+                mime_type='image/png'
+            )
+        ]
+        
+        print(f"🤖 Analyzing page {page_number} individually...")
+        
+        # Try with retry for temporary API failures
+        max_retries = 2
+        for attempt in range(max_retries + 1):
+            try:
+                response = client.models.generate_content(
+                    model=settings.GEMINI_MODEL,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        temperature=0.3,
+                        max_output_tokens=1500,  # Increased for detailed analysis
+                    )
+                )
+                break  # Success, exit retry loop
+            except Exception as api_error:
+                print(f"⚠️ Page {page_number} API attempt {attempt + 1} failed: {api_error}")
+                if attempt == max_retries:
+                    return "", f"Page {page_number}: API failed after {max_retries + 1} attempts: {str(api_error)}"
+                import time
+                time.sleep(1)  # Brief delay before retry
+        
+        # Debug: Print response summary
+        print(f"🔍 DEBUG Page {page_number} - Response type: {type(response)}")
+        
+        if not response:
+            return "", f"Page {page_number}: No response from Gemini API"
+        
+        # First try: Direct text access (most common)
+        if hasattr(response, 'text') and response.text:
+            description = response.text.strip()
+            print(f"✅ Page {page_number} analysis completed via response.text ({len(description)} characters)")
+            return description, None
+        
+        # Second try: Candidates structure
+        if hasattr(response, 'candidates') and response.candidates and len(response.candidates) > 0:
+            candidate = response.candidates[0]
+            
+            # Check if response was blocked or had issues
+            if hasattr(candidate, 'finish_reason'):
+                finish_reason = candidate.finish_reason
+                print(f"🔍 DEBUG Page {page_number} - Finish reason: {finish_reason}")
+                
+                if finish_reason == 'SAFETY':
+                    return "", f"Page {page_number}: Content blocked by safety filters"
+                elif finish_reason == 'RECITATION':
+                    return "", f"Page {page_number}: Content blocked due to recitation concerns"
+                elif finish_reason == 'MAX_TOKENS':
+                    print(f"⚠️ Page {page_number}: Response may be truncated due to token limit")
+                elif finish_reason not in ['STOP', None]:
+                    return "", f"Page {page_number}: Generation stopped with reason: {finish_reason}"
+            
+            # Extract text from candidate content
+            if hasattr(candidate, 'content') and candidate.content:
+                if hasattr(candidate.content, 'parts') and candidate.content.parts:
+                    text_parts = []
+                    for part in candidate.content.parts:
+                        if hasattr(part, 'text') and part.text:
+                            text_parts.append(part.text.strip())
+                    
+                    if text_parts:
+                        description = " ".join(text_parts).strip()
+                        print(f"✅ Page {page_number} analysis completed via candidates ({len(description)} characters)")
+                        return description, None
+        
+        # If we get here, no valid content was found
+        print(f"🔍 DEBUG Page {page_number} - Full response: {response}")
+        return "", f"Page {page_number}: No text content found in response"
+        
+    except Exception as e:
+        print(f"❌ Error analyzing page {page_number}: {e}")
+        return "", f"Page {page_number} analysis error: {str(e)}"
+
+
+def summarize_document_from_images(images, image_paths: list) -> Tuple[str, Optional[str]]:
+    """
+    Generate a comprehensive description/summary of the document using Gemini vision.
+    
+    Args:
+        images: List of PIL Image objects from PDF pages (can be empty if using image_paths)
+        image_paths: List of image file paths to analyze
+        
+    Returns:
+        Tuple of (description, error_message)
+    """
+    if not image_paths:
+        return "", "No image paths provided for document description"
+    
+    try:
+        client = ensure_gemini_client()
+    except Exception as e:
+        return "", str(e)
+    
+    try:
+        contents = [
+            f"""Analyze these {len(image_paths)} document page images and provide a comprehensive 2-3 paragraph description covering:
+
+1. Document type and main purpose
+2. Key topics, industry focus, and target audience  
+3. Main findings/insights from visual content (charts, data, conclusions)
+4. Geographic scope and time period (if visible)
+5. Document structure and organization
+6. Key recommendations or conclusions (if present)
+
+Write a clear, business-focused summary that captures the document's complete essence and key insights from all pages."""
+        ]
+        # Add each image to the contents
+        for i, image_path in enumerate(image_paths):
+            try:
+                with open(image_path, 'rb') as f:
+                    img_bytes = f.read()
+                
+                contents.extend([
+                    f"Page {i + 1}:", 
+                    types.Part.from_bytes(
+                        data=img_bytes,
+                        mime_type='image/png'
+                    )
+                ])
+            except Exception as e:
+                return "", f"Failed to read image {i + 1}: {str(e)}"
+
+        print(f"🤖 Generating document description from {len(image_paths)} page images (comprehensive analysis)...")
+        
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                temperature=0.3,
+                max_output_tokens=2048,  # Increased from 1024 to allow longer descriptions
+            )
+        )
+        
+        if response:
+            print(f"🔍 Debug - Response object: {type(response)}")
+            print(f"🔍 Debug - Response text: {getattr(response, 'text', 'No text attr')}")
+            
+            # Check finish reason first
+            if hasattr(response, 'candidates') and response.candidates:
+                candidate = response.candidates[0]
+                finish_reason = getattr(candidate, 'finish_reason', None)
+                print(f"🔍 Debug - Finish reason: {finish_reason}")
+                
+                if finish_reason == 'MAX_TOKENS':
+                    print("⚠️  Response was truncated due to token limit")
+                
+                elif finish_reason == 'SAFETY':
+                    return "", "Response blocked due to safety filters"
+                elif finish_reason == 'RECITATION':
+                    return "", "Response blocked due to recitation concerns"
+            
+            # Try getting text directly first
+            if hasattr(response, 'text') and response.text:
+                description = response.text.strip()
+                print(f"✅ Document description generated from response.text ({len(description)} characters)")
+                return description, None
+            
+            # Fallback to candidates approach
+            if hasattr(response, 'candidates') and response.candidates:
+                candidate = response.candidates[0]
+                print(f"🔍 Debug - Candidate: {type(candidate)}")
+                if hasattr(candidate, 'content') and candidate.content:
+                    content = candidate.content
+                    print(f"🔍 Debug - Content: {type(content)}")
+                    if hasattr(content, 'parts') and content.parts:
+                        print(f"🔍 Debug - Found {len(content.parts)} parts")
+                        
+                        # Collect text from all parts
+                        text_parts = []
+                        for i, part in enumerate(content.parts):
+                            print(f"🔍 Debug - Part {i}: {type(part)}")
+                            if hasattr(part, 'text') and part.text:
+                                text_parts.append(part.text.strip())
+                                print(f"🔍 Debug - Part {i} text: {len(part.text)} characters")
+                        
+                        if text_parts:
+                            description = " ".join(text_parts).strip()
+                            print(f"✅ Document description generated from {len(text_parts)} parts ({len(description)} characters)")
+                            return description, None
+        
+        print("🔍 Debug - No valid response structure found")
+        print(f"🔍 Debug - Response: {response}")
+        return "", "No valid response received from Gemini for document description"
+        
+    except Exception as e:
+        print(f"❌ Error generating document description: {e}")
+        return "", f"Document description error: {str(e)}"
+
