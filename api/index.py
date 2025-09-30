@@ -1,4 +1,5 @@
-from typing import Dict
+from typing import Dict, Any
+import logging
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -11,6 +12,9 @@ from .services.gemini_service import anonymize_content
 
 # Initialize FastAPI app
 app = FastAPI(title=settings.API_TITLE, version=settings.API_VERSION)
+
+# Logger
+logger = logging.getLogger(__name__)
 
 # Configure CORS
 allowed_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
@@ -50,6 +54,7 @@ async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataRespo
     try:
         pdf_data = await file.read()
     except Exception as e:
+        logger.exception("Failed to read uploaded file: %s", file.filename)
         raise HTTPException(
             status_code=400, 
             detail=f"Failed to read uploaded file: {str(e)}"
@@ -70,7 +75,7 @@ async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataRespo
 
 
 @app.post("/generate-description")
-async def generate_description(file: UploadFile = File(...)) -> Dict[str, str]:
+async def generate_description(file: UploadFile = File(...)) -> Dict[str, Any]:
     """Generate document description by analyzing ALL pages of the uploaded PDF."""
     
     # Validate file
@@ -87,31 +92,40 @@ async def generate_description(file: UploadFile = File(...)) -> Dict[str, str]:
     try:
         pdf_data = await file.read()
     except Exception as e:
+        logger.exception("Failed to read uploaded file: %s", file.filename)
         raise HTTPException(
             status_code=400, 
             detail=f"Failed to read uploaded file: {str(e)}"
         )
     
-    print(f"📄 Starting description generation for: {file.filename}")
+    logger.info("Starting description generation for: %s", file.filename)
     
     try:
         # Generate description using ALL pages from PDF
         description, error = pdf_service.generate_document_description(pdf_data, file.filename)
         
-        if error:
-            print(f"❌ Description generation failed: {error}")
-            raise HTTPException(status_code=500, detail=f"Description generation failed: {error}")
-        
-        print(f"✅ Description generated successfully ({len(description)} characters)")
-        return {
-            "description": description,
-            "success": "true"
-        }
+        if description:
+            if error:
+                # Return description with warnings if we have one
+                logger.warning("Description generated with warnings for %s: %s", file.filename, error)
+                return {
+                    "description": description,
+                    "success": True,
+                    "warnings": [error],
+                }
+            logger.info("Description generated successfully (%d chars)", len(description))
+            return {
+                "description": description,
+                "success": True,
+            }
+        # No description produced
+        logger.error("Description generation failed: %s", error or "Unknown error")
+        raise HTTPException(status_code=500, detail=f"Description generation failed: {error or 'unknown error'}")
         
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Unexpected error in description generation: {e}")
+        logger.exception("Unexpected error in description generation")
         raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
     
     
@@ -135,12 +149,9 @@ async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
         )
         
         # Debug logging
-        print(f"🔍 Debug - anonymized_content type: {type(anonymized_content)}")
-        print(f"🔍 Debug - anonymized_content length: {len(anonymized_content) if anonymized_content else 0}")
-        print(f"🔍 Debug - anonymized_content preview: {str(anonymized_content)[:100]}...")
-        print(f"🔍 Debug - error: {error}")
+        logger.debug("anonymized_content type=%s length=%s preview=%s", type(anonymized_content), len(anonymized_content) if anonymized_content else 0, str(anonymized_content)[:100])
         if error:
-            print(f"🔍 Debug - Error details: {error}")
+            logger.debug("Error details: %s", error)
         
         if error:
             return AnonymizeResponse(
@@ -156,6 +167,7 @@ async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
         )
         
     except Exception as e:
+        logger.exception("Anonymization failed")
         return AnonymizeResponse(
             anonymized_content=request.content,
             success=False,

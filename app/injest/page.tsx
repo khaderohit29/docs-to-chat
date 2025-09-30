@@ -10,6 +10,9 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 
+// Centralized API base to avoid hardcoding URLs
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
+
 const Injest = () => {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -67,7 +70,7 @@ const Injest = () => {
       formData.append("file", selectedFile)
       
       console.log("🔄 Generating document description...")
-      const response = await fetch("http://localhost:8000/generate-description", {
+      const response = await fetch(`${API_BASE}/generate-description`, {
         method: "POST",
         body: formData,
       })
@@ -91,46 +94,46 @@ const Injest = () => {
     }
   }
 
-  const anonymizeContent = async () => {
+  // Unified anonymization
+  const runAnonymization = async () => {
     if (!documentDescription.trim()) {
       alert("Please generate document description first")
       return
     }
 
+    setIsProcessing(true)
     try {
-      // Filter out empty jargons
       const validJargons = jargons.filter(j => j.jargon.trim() && j.replacement.trim())
-      
-      const response = await fetch("http://localhost:8000/anonymize", {
+      const response = await fetch(`${API_BASE}/anonymize`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           content: documentDescription,
           client_category: form.client_category || "Company",
           jargons: validJargons,
-          document_description: documentDescription.substring(0, 500) // Provide context for better anonymization
+          document_description: documentDescription.substring(0, 500)
         })
       })
-      
-      if (response.ok) {
-        const result = await response.json()
-        if (result.success) {
-          setAnonymizedText(result.anonymized_content)
-          console.log("✅ Content anonymized successfully")
-        } else {
-          console.error("❌ Anonymization failed:", result.errors)
-          alert(`Anonymization failed: ${result.errors.join(", ")}`)
-        }
-      } else {
+
+      if (!response.ok) {
         const errorText = await response.text()
         throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`)
+      }
+
+      const result = await response.json()
+      if (result.success) {
+        setAnonymizedText(result.anonymized_content)
+        console.log("✅ Content anonymized successfully")
+      } else {
+        console.error("❌ Anonymization failed:", result.errors)
+        alert(`Anonymization failed: ${result.errors.join(", ")}`)
       }
     } catch (error) {
       console.error("❌ Error anonymizing content:", error)
       const errorMessage = error instanceof Error ? error.message : String(error)
       alert(`Anonymization failed: ${errorMessage}`)
+    } finally {
+      setIsProcessing(false)
     }
   }
  
@@ -197,7 +200,7 @@ const Injest = () => {
 
       const formData = new FormData()
       formData.append("file", file)
-      const res = await fetch("http://localhost:8000/extract-metadata", {
+      const res = await fetch(`${API_BASE}/extract-metadata`, {
         method: "POST",
         body: formData,
       })
@@ -468,7 +471,7 @@ const Injest = () => {
               Document description generated successfully! Now you can anonymize the content.
             </p>
             <Button 
-              onClick={anonymizeContent}
+              onClick={runAnonymization}
               disabled={isProcessing}
               className="w-full"
             >
@@ -512,6 +515,25 @@ const Injest = () => {
     )
   }
 
+  // Compact status header across steps 2-4
+  const StatusHeader = () => {
+    const hasFile = Boolean(selectedFile)
+    const hasDescription = Boolean(documentDescription)
+    return (
+      <div className="mb-6 flex flex-wrap gap-2">
+        <span className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium border ${hasFile ? 'bg-green-50 text-green-700 border-green-200' : 'bg-muted text-muted-foreground border-border'}`}>
+          {hasFile ? 'File ready' : 'No file'}
+        </span>
+        <span className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium border ${isGeneratingDescription ? 'bg-blue-50 text-blue-700 border-blue-200' : hasDescription ? 'bg-green-50 text-green-700 border-green-200' : 'bg-muted text-muted-foreground border-border'}`}>
+          {isGeneratingDescription ? 'Analyzing…' : hasDescription ? 'Description ready' : 'No description'}
+        </span>
+        <span className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium border ${isProcessing ? 'bg-amber-50 text-amber-700 border-amber-200' : anonymizedText ? 'bg-green-50 text-green-700 border-green-200' : 'bg-muted text-muted-foreground border-border'}`}>
+          {isProcessing ? 'Anonymizing…' : anonymizedText ? 'Anonymized' : 'Not anonymized'}
+        </span>
+      </div>
+    )
+  }
+
   // Step 2 UI
   if (step === 2) {
     return (
@@ -522,6 +544,7 @@ const Injest = () => {
           </CardHeader>
           <CardContent>
             <ProgressIndicator />
+            <StatusHeader />
             <DescriptionStatusDisplay />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="grid gap-2 md:col-span-2">
@@ -697,6 +720,7 @@ const Injest = () => {
           </CardHeader>
           <CardContent>
             <ProgressIndicator />
+            <StatusHeader />
             <DescriptionStatusDisplay />
             <div className="space-y-6">
               {jargons.map((jargon) => (
@@ -746,6 +770,7 @@ const Injest = () => {
           </CardHeader>
           <CardContent>
             <ProgressIndicator />
+            <StatusHeader />
             <DescriptionStatusDisplay />
             <div className="grid gap-6">
               <div className="grid gap-2">
@@ -777,7 +802,7 @@ const Injest = () => {
                   <div className="mt-4 flex gap-2 justify-center">
                     <Button 
                       variant="outline" 
-                      onClick={anonymizeContent}
+                      onClick={runAnonymization}
                       disabled={isProcessing || !documentDescription.trim()}
                     >
                       {isProcessing ? "Anonymizing..." : "Anonymize Content"}
@@ -831,7 +856,7 @@ const Injest = () => {
                   
                   <div className="flex justify-center">
                     <Button 
-                      onClick={handleSubmit}
+                      onClick={runAnonymization}
                       disabled={isProcessing}
                       className="px-8"
                     >
@@ -857,7 +882,7 @@ const Injest = () => {
               <Button variant="outline" onClick={handleSkip}>
                 Skip
               </Button>
-              <Button onClick={handleSubmit} className="flex-1" disabled={isProcessing}>
+              <Button onClick={runAnonymization} className="flex-1" disabled={isProcessing}>
                 {isProcessing ? (<><div className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>Processing...</>) : ("Submit")}
               </Button>
             </div>

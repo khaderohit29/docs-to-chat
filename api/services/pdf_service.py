@@ -1,5 +1,6 @@
 import os
 import re
+import logging
 from typing import List, Tuple
 from PIL import Image
 
@@ -11,6 +12,8 @@ from ..utils.image_utils import (
     cleanup_temp_files
 )
 from .gemini_service import extract_metadata_with_gemini, analyze_single_page
+
+logger = logging.getLogger(__name__)
 
 
 def clean_markdown_content(content: str) -> str:
@@ -65,7 +68,7 @@ class PDFService:
         if images:
             filename_base = filename.replace('.pdf', '')
             temp_paths = save_images_temporarily(images, filename_base)
-            print(f"📁 Saved {len(temp_paths)} images temporarily for {filename}")
+            logger.info("Saved %d images temporarily for %s", len(temp_paths), filename)
             
             try:
                 metadata, meta_error = extract_metadata_with_gemini(images, temp_paths)
@@ -83,7 +86,7 @@ class PDFService:
         """Generate detailed document description by analyzing each page individually and combining results."""
         try:
             # Extract ALL pages from PDF for comprehensive analysis
-            print(f"📄 Extracting ALL pages from {filename} for individual page analysis...")
+            logger.info("Extracting ALL pages from %s for individual page analysis...", filename)
             images, extraction_errors = extract_pages_as_images(pdf_data, max_pages=999)
             
             if not images:
@@ -93,15 +96,15 @@ class PDFService:
                 return "", error_msg
             
             if extraction_errors:
-                print(f"⚠️  Image extraction warnings: {'; '.join(extraction_errors)}")
+                logger.warning("Image extraction warnings: %s", '; '.join(extraction_errors))
             
             # Save images temporarily for processing
             filename_base = filename.replace('.pdf', '') if filename.endswith('.pdf') else filename
             temp_paths = save_images_temporarily(images, f"{filename_base}_description")
-            print(f"📁 Saved {len(temp_paths)} pages temporarily for individual analysis")
+            logger.info("Saved %d pages temporarily for individual analysis", len(temp_paths))
             
             try:
-                print(f"📄 Starting individual page analysis for {len(images)} pages...")
+                logger.info("Starting individual page analysis for %d pages...", len(images))
                 
                 page_descriptions = []
                 errors = []
@@ -109,12 +112,12 @@ class PDFService:
                 # Process each page individually
                 for i, temp_path in enumerate(temp_paths):
                     page_number = i + 1
-                    print(f"  🔍 Analyzing page {page_number}: {os.path.basename(temp_path)}")
+                    logger.debug("Analyzing page %d: %s", page_number, os.path.basename(temp_path))
                     
                     page_description, page_error = analyze_single_page(temp_path, page_number)
                     
                     if page_error:
-                        print(f"  ❌ Error analyzing page {page_number}: {page_error}")
+                        logger.warning("Error analyzing page %d: %s", page_number, page_error)
                         errors.append(f"Page {page_number}: {page_error}")
                         continue
                     
@@ -122,7 +125,7 @@ class PDFService:
                         # Clean up any markdown code block artifacts
                         cleaned_description = clean_markdown_content(page_description)
                         page_descriptions.append(cleaned_description)
-                        print(f"  ✅ Page {page_number} analyzed successfully ({len(cleaned_description)} characters)")
+                        logger.debug("Page %d analyzed successfully (%d chars)", page_number, len(cleaned_description))
                 
                 # Combine all page descriptions
                 if page_descriptions:
@@ -136,11 +139,11 @@ class PDFService:
                     try:
                         with open(md_path, 'w', encoding='utf-8') as f:
                             f.write(combined_description)
-                        print(f"📄 Saved description to: {md_path}")
+                        logger.info("Saved description to: %s", md_path)
                     except Exception as e:
-                        print(f"⚠️ Failed to save markdown file: {e}")
+                        logger.warning("Failed to save markdown file: %s", e)
                     
-                    print(f"✅ Combined analysis completed! Total: {len(combined_description)} characters from {len(page_descriptions)} pages")
+                    logger.info("Combined analysis completed: %d chars from %d pages", len(combined_description), len(page_descriptions))
                     
                     # Return any errors as warnings, but don't fail if we got some descriptions
                     error_msg = f"Some pages had errors: {'; '.join(errors)}" if errors else None
@@ -154,5 +157,5 @@ class PDFService:
                 cleanup_temp_files(temp_paths)
                 
         except Exception as e:
-            print(f"❌ Error in document description generation: {e}")
+            logger.exception("Error in document description generation")
             return "", f"Document description error: {str(e)}"
