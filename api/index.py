@@ -69,6 +69,52 @@ async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataRespo
     )
 
 
+@app.post("/generate-description")
+async def generate_description(file: UploadFile = File(...)) -> Dict[str, str]:
+    """Generate document description by analyzing ALL pages of the uploaded PDF."""
+    
+    # Validate file
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Filename is required")
+    
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(
+            status_code=415, 
+            detail="Only PDF files are supported"
+        )
+    
+    # Read PDF data
+    try:
+        pdf_data = await file.read()
+    except Exception as e:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Failed to read uploaded file: {str(e)}"
+        )
+    
+    print(f"📄 Starting description generation for: {file.filename}")
+    
+    try:
+        # Generate description using ALL pages from PDF
+        description, error = pdf_service.generate_document_description(pdf_data, file.filename)
+        
+        if error:
+            print(f"❌ Description generation failed: {error}")
+            raise HTTPException(status_code=500, detail=f"Description generation failed: {error}")
+        
+        print(f"✅ Description generated successfully ({len(description)} characters)")
+        return {
+            "description": description,
+            "success": "true"
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Unexpected error in description generation: {e}")
+        raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
+    
+    
 @app.post("/anonymize", response_model=AnonymizeResponse)
 async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
     """Anonymize text content using Gemini AI with user-specified jargons and category."""
@@ -116,51 +162,6 @@ async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
             errors=[f"Anonymization failed: {str(e)}"]
         )
 
-
-@app.post("/generate-description")
-async def generate_description(file: UploadFile = File(...)) -> Dict[str, str]:
-    """Generate document description by analyzing ALL pages of the uploaded PDF."""
-    
-    # Validate file
-    if not file.filename:
-        raise HTTPException(status_code=400, detail="Filename is required")
-    
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(
-            status_code=415, 
-            detail="Only PDF files are supported"
-        )
-    
-    # Read PDF data
-    try:
-        pdf_data = await file.read()
-    except Exception as e:
-        raise HTTPException(
-            status_code=400, 
-            detail=f"Failed to read uploaded file: {str(e)}"
-        )
-    
-    print(f"📄 Starting description generation for: {file.filename}")
-    
-    try:
-        # Generate description using ALL pages from PDF
-        description, error = pdf_service.generate_document_description(pdf_data, file.filename)
-        
-        if error:
-            print(f"❌ Description generation failed: {error}")
-            raise HTTPException(status_code=500, detail=f"Description generation failed: {error}")
-        
-        print(f"✅ Description generated successfully ({len(description)} characters)")
-        return {
-            "description": description,
-            "success": "true"
-        }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"❌ Unexpected error in description generation: {e}")
-        raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
 
 
 @app.get("/")

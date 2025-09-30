@@ -51,12 +51,6 @@ const Injest = () => {
   const [isGeneratingDescription, setIsGeneratingDescription] = React.useState(false)
   const [descriptionError, setDescriptionError] = React.useState<string>("")
 
-  // Load deck.md content when reaching step 4
-  React.useEffect(() => {
-    if (step === 4 && !anonymizedText) {
-      loadDeckContent()
-    }
-  }, [step])
 
   // Generate description function
   const generateDescription = async () => {
@@ -97,17 +91,26 @@ const Injest = () => {
     }
   }
 
-  const loadDeckContent = async () => {
+  const anonymizeContent = async () => {
+    if (!documentDescription.trim()) {
+      alert("Please generate document description first")
+      return
+    }
+
     try {
+      // Filter out empty jargons
+      const validJargons = jargons.filter(j => j.jargon.trim() && j.replacement.trim())
+      
       const response = await fetch("http://localhost:8000/anonymize", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          content: "Loading deck.md content...",
+          content: documentDescription,
           client_category: form.client_category || "Company",
-          jargons: []
+          jargons: validJargons,
+          document_description: documentDescription.substring(0, 500) // Provide context for better anonymization
         })
       })
       
@@ -115,12 +118,19 @@ const Injest = () => {
         const result = await response.json()
         if (result.success) {
           setAnonymizedText(result.anonymized_content)
+          console.log("✅ Content anonymized successfully")
+        } else {
+          console.error("❌ Anonymization failed:", result.errors)
+          alert(`Anonymization failed: ${result.errors.join(", ")}`)
         }
+      } else {
+        const errorText = await response.text()
+        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`)
       }
     } catch (error) {
-      console.error("Error loading deck content:", error)
+      console.error("❌ Error anonymizing content:", error)
       const errorMessage = error instanceof Error ? error.message : String(error)
-      console.error("Error details:", errorMessage)
+      alert(`Anonymization failed: ${errorMessage}`)
     }
   }
  
@@ -452,6 +462,21 @@ const Injest = () => {
           </div>
         )}
         
+        {documentDescription && !isGeneratingDescription && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Document description generated successfully! Now you can anonymize the content.
+            </p>
+            <Button 
+              onClick={anonymizeContent}
+              disabled={isProcessing}
+              className="w-full"
+            >
+              {isProcessing ? "Anonymizing..." : "Anonymize Content"}
+            </Button>
+          </div>
+        )}
+        
         {isGeneratingDescription && (
           <div className="flex items-center gap-2">
             <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
@@ -744,14 +769,18 @@ const Injest = () => {
               
               {!anonymizedText && (
                 <div className="rounded-md border border-dashed border-border p-8 text-center">
-                  <p className="mt-2 text-sm text-muted-foreground">No anonymized text available. Load content from deck.md or enter text manually.</p>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    {documentDescription 
+                      ? "Generate anonymized text from document description and jargons" 
+                      : "Please generate document description first, then anonymize the content"}
+                  </p>
                   <div className="mt-4 flex gap-2 justify-center">
                     <Button 
                       variant="outline" 
-                      onClick={loadDeckContent}
-                      disabled={isProcessing}
+                      onClick={anonymizeContent}
+                      disabled={isProcessing || !documentDescription.trim()}
                     >
-                      {isProcessing ? "Loading..." : "Load from deck.md"}
+                      {isProcessing ? "Anonymizing..." : "Anonymize Content"}
                     </Button>
                     <Button 
                       variant="outline" 
