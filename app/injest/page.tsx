@@ -23,6 +23,9 @@ const Injest = () => {
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null)
   const [isUploading, setIsUploading] = React.useState(false)
   const [uploadProgress, setUploadProgress] = React.useState(0)
+  const [fileType, setFileType] = React.useState<string>("")
+  const [processingMethod, setProcessingMethod] = React.useState<string>("")
+  const [useGemini, setUseGemini] = React.useState<boolean>(true)
   
   // Step 2: Metadata fields
   const [form, setForm] = React.useState({
@@ -78,8 +81,11 @@ const Injest = () => {
     setDescriptionError("")
     
     try {
-      pushActivity('info', 'Generating document description...')
-      const result = await generateDescriptionMutation.mutateAsync(selectedFile)
+      pushActivity('info', `Generating document description... (${useGemini ? 'with Gemini AI' : 'text extraction'})`)
+      const result = await generateDescriptionMutation.mutateAsync({ 
+        file: selectedFile,
+        useGemini: useGemini 
+      })
       pushActivity('success', 'Description generated successfully')
       
       setDocumentDescription(result.description)
@@ -165,6 +171,27 @@ const Injest = () => {
     ))
   }
 
+  // Auto-detect file type and set useGemini accordingly
+  const detectFileTypeAndSetGemini = (file: File) => {
+    const ext = file.name.toLowerCase().split('.').pop() || ''
+    const imageBasedTypes = ['pdf', 'pptx']
+    const textBasedTypes = ['docx', 'xlsx', 'txt']
+    
+    setFileType(ext)
+    
+    // Auto-set useGemini based on file type
+    if (imageBasedTypes.includes(ext)) {
+      setUseGemini(true)  // Image-based always uses Gemini
+      setProcessingMethod('image_based')
+    } else if (textBasedTypes.includes(ext)) {
+      setUseGemini(false)  // Text-based uses docling by default, but can be toggled
+      setProcessingMethod('text_based')
+    } else {
+      setUseGemini(true)
+      setProcessingMethod('unknown')
+    }
+  }
+
   // Handlers
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     console.log("File changed")
@@ -172,6 +199,9 @@ const Injest = () => {
 
     const file = event.target.files[0]
     setSelectedFile(file)
+    
+    // Detect file type and auto-set Gemini usage
+    detectFileTypeAndSetGemini(file)
 
     // Upload to backend and prefill metadata
     try {
@@ -189,8 +219,16 @@ const Injest = () => {
         })
       }, 200)
 
-      const data = await extractMetadataMutation.mutateAsync(file)
+      const data = await extractMetadataMutation.mutateAsync({ 
+        file: file,
+        useGemini: useGemini 
+      })
       const meta = data?.metadata || {}
+      
+      // Update file type info from server response
+      if (data.file_type) setFileType(data.file_type)
+      if (data.processing_method) setProcessingMethod(data.processing_method)
+      
       setForm((f) => ({
         ...f,
         anonymized_title: meta.title || f.anonymized_title,
@@ -225,65 +263,6 @@ const Injest = () => {
     router.push(`?step=${step + 1}${id ? `&id=${id}` : ""}`)
   }
 
-  const handleSubmit = async () => {
-    setIsProcessing(true)
-    try {
-      // Prepare the content for anonymization
-      const content = anonymizedText || "Please provide content to anonymize."
-      
-      // Filter out empty jargons
-      const validJargons = jargons.filter(j => j.jargon.trim() && j.replacement.trim())
-      
-      // Prepare the request payload with all form data
-      const requestPayload = {
-        content: content,
-        client_category: form.client_category || "Company",
-        jargons: validJargons.map(j => ({
-          jargon: j.jargon,
-          replacement: j.replacement
-        })),
-        document_description: documentDescription || undefined
-      }
-      
-      console.log("Sending anonymization request:", requestPayload)
-      console.log("Jargons being sent:", validJargons)
-      console.log("Client category:", form.client_category)
-      
-      // Call the anonymization API
-      const response = await fetch("http://localhost:8000/anonymize", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(requestPayload)
-      })
-      
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`)
-      }
-      
-      const result = await response.json()
-      console.log("Anonymization response:", result)
-      
-      if (result.success) {
-        // Update the anonymized text with the result
-        setAnonymizedText(result.anonymized_content)
-        console.log("Anonymization successful:", result)
-        alert("Content anonymized successfully!")
-      } else {
-        console.error("Anonymization failed:", result.errors)
-        alert(`Anonymization failed: ${result.errors.join(", ")}`)
-      }
-    } catch (error) {
-      console.error("Anonymization error:", error)
-      const errorMessage = error instanceof Error ? error.message : String(error)
-      alert(`Anonymization error: ${errorMessage}`)
-    } finally {
-      setIsProcessing(false)
-    }
-  }
-
   // Clean progress indicator component
   const ProgressIndicator = () => {
     const steps = [
@@ -312,7 +291,6 @@ const Injest = () => {
             {steps.map((stepItem, index) => {
               const isCompleted = stepItem.number < step
               const isCurrent = stepItem.number === step
-              const isUpcoming = stepItem.number > step
               
               return (
                 <div key={stepItem.number} className="flex flex-col items-center">
@@ -368,12 +346,13 @@ const Injest = () => {
             <div className="grid gap-6">
               <div className="grid gap-2">
                 <Label htmlFor="file" className="text-sm font-medium">
-                  Select File
+                  Select File (PDF, PPTX, DOCX, XLSX, TXT)
                 </Label>
                 <div className="relative">
                   <Input 
                     id="file" 
                     type="file" 
+                    accept=".pdf,.pptx,.docx,.xlsx,.txt"
                     onChange={handleFileChange}
                     disabled={isUploading}
                     className="cursor-pointer"
@@ -387,11 +366,58 @@ const Injest = () => {
                     </div>
                   )}
                 </div>
+                <p className="text-xs text-muted-foreground">
+                  Supported formats: PDF, PowerPoint, Word, Excel, Text files
+                </p>
               </div>
 
               {selectedFile && (
-                <div className="rounded-md border border-border bg-muted p-3">
-                  <span className="text-sm">Selected file: {selectedFile.name}</span>
+                <div className="space-y-3">
+                  <div className="rounded-md border border-border bg-muted p-4">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <p className="text-sm font-medium">Selected file:</p>
+                        <p className="text-sm text-muted-foreground">{selectedFile.name}</p>
+                      </div>
+                      {fileType && (
+                        <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                          {fileType.toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    
+                    {processingMethod && (
+                      <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+                        <span>Processing method:</span>
+                        <span className="font-medium">
+                          {processingMethod === 'image_based' ? '📸 Image-based (Gemini Vision)' : '📄 Text extraction (Docling)'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Gemini Toggle */}
+                  {processingMethod === 'text_based' && (
+                    <div className="rounded-md border border-border bg-card p-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex-1">
+                          <Label htmlFor="use-gemini" className="text-sm font-medium cursor-pointer">
+                            Use Gemini AI Enhancement
+                          </Label>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Enable AI-powered analysis for better metadata extraction
+                          </p>
+                        </div>
+                        <input
+                          id="use-gemini"
+                          type="checkbox"
+                          checked={useGemini}
+                          onChange={(e) => setUseGemini(e.target.checked)}
+                          className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-2 focus:ring-primary"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -432,7 +458,37 @@ const Injest = () => {
   const DescriptionStatusDisplay = () => {
     return (
       <div className="rounded-md border border-border bg-muted p-4 mb-6">
-        <h4 className="text-sm font-medium mb-2">Document Analysis</h4>
+        <div className="flex items-center justify-between mb-3">
+          <h4 className="text-sm font-medium">Document Analysis</h4>
+          {fileType && (
+            <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+              {fileType.toUpperCase()}
+            </span>
+          )}
+        </div>
+        
+        {/* Gemini Toggle for text-based files */}
+        {processingMethod === 'text_based' && !documentDescription && (
+          <div className="mb-3 rounded-md border border-border bg-card p-3">
+            <div className="flex items-center justify-between">
+              <div className="flex-1">
+                <Label htmlFor="use-gemini-analysis" className="text-xs font-medium cursor-pointer">
+                  Use Gemini AI
+                </Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  AI-powered analysis
+                </p>
+              </div>
+              <input
+                id="use-gemini-analysis"
+                type="checkbox"
+                checked={useGemini}
+                onChange={(e) => setUseGemini(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-2 focus:ring-primary"
+              />
+            </div>
+          </div>
+        )}
         
         {!documentDescription && !isGeneratingDescription && (
           <div className="space-y-3">
@@ -444,7 +500,7 @@ const Injest = () => {
               disabled={!selectedFile}
               className="w-full"
             >
-              {!selectedFile ? "Upload a file first" : "Generate Document Description"}
+              {!selectedFile ? "Upload a file first" : `Generate Description ${useGemini ? '(with Gemini)' : '(Text extraction)'}`}
             </Button>
           </div>
         )}

@@ -5,8 +5,8 @@ load_dotenv()
 
 
 class Settings:
-    API_TITLE = "Quantum PDF Metadata Extractor"
-    API_VERSION = "2.0.0"
+    API_TITLE = "Quantum Document Processor"
+    API_VERSION = "3.0.0"
     PORT = int(os.getenv("PORT", "8000"))
     
     # CORS Configuration

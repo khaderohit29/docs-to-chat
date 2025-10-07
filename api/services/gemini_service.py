@@ -60,6 +60,91 @@ def create_gemini_schema():
     }
 
 
+def extract_metadata_from_text(text: str, max_chars: int = 8000) -> tuple[Metadata, Optional[str]]:
+    """
+    Extract metadata from text using Gemini with structured output.
+    Used for text-based documents (DOCX, XLSX, TXT).
+    
+    Args:
+        text: Extracted text from document
+        max_chars: Maximum characters to send to Gemini (truncate if longer)
+    
+    Returns:
+        Tuple of (Metadata object, error message if any)
+    """
+    if not text or not text.strip():
+        return Metadata(), "No text provided for metadata extraction"
+    
+    try:
+        client = ensure_gemini_client()
+    except Exception as e:
+        return Metadata(), str(e)
+    
+    try:
+        # Truncate text if too long (keep beginning which usually has important info)
+        truncated_text = text[:max_chars] if len(text) > max_chars else text
+        
+        prompt = f"""You are an expert analyst. Analyze the provided text from a business document.
+Extract the following metadata and return it as JSON matching the provided schema exactly:
+
+- title: Main document/report title or prominent heading (string or null)
+- region: Country, market, or geographical region mentioned (string or null)  
+- year: Four-digit year if clearly visible (string or null)
+- company_name: Primary company or organization name (string or null)
+- company_category: One of [FMCG, Automotive, Hospitality, NGO, Technology, Finance, Healthcare, Retail, Energy, Telecom] or null
+
+Rules:
+- If information is not clearly present in the text, set the field to null
+- Be precise and only extract what you can clearly identify
+- Prioritize the most prominent/important information from headers and beginning
+- Return valid JSON with the exact field names specified
+- Use null (not "null" string) for missing values
+
+Document Text:
+{truncated_text}"""
+        
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config={
+                'response_mime_type': 'application/json',
+                'response_schema': create_gemini_schema(),
+                'temperature': 0.1,
+            }
+        )
+        
+        if response.text:
+            try:
+                json_data = response.text
+                if isinstance(json_data, str):
+                    parsed_data = json.loads(json_data)
+                else:
+                    parsed_data = json_data
+                
+                return Metadata(**parsed_data), None
+            except Exception as e:
+                return Metadata(), f"Failed to parse Gemini response: {e}"
+        
+        candidates = getattr(response, "candidates", [])
+        for candidate in candidates:
+            content = getattr(candidate, "content", None)
+            if content:
+                parts = getattr(content, "parts", [])
+                for part in parts:
+                    part_text = getattr(part, "text", "")
+                    if part_text:
+                        try:
+                            parsed_data = json.loads(part_text)
+                            return Metadata(**parsed_data), None
+                        except Exception as e:
+                            return Metadata(), f"Failed to parse JSON from candidate: {e}"
+        
+        return Metadata(), "No valid JSON response received from Gemini"
+        
+    except Exception as e:
+        return Metadata(), f"Gemini API error: {str(e)}"
+
+
 def extract_metadata_with_gemini(images, temp_paths: list) -> tuple[Metadata, Optional[str]]:
     """Extract metadata from images using Gemini with structured output."""
     if not images:

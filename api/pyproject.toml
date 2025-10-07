@@ -1,7 +1,7 @@
 [project]
 name = "api"
-version = "0.1.0"
-description = "Add your description here"
+version = "3.0.0"
+description = "Quantum Document Processor - Multi-format document processing with AI"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -13,4 +13,7 @@ dependencies = [
     "python-dotenv>=1.1.1",
     "python-multipart>=0.0.20",
     "uvicorn>=0.37.0",
+    "docling>=2.20.0",
+    "python-docx>=1.1.2",
+    "python-pptx>=1.0.2",
 ]

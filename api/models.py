@@ -1,6 +1,22 @@
 from typing import List, Optional
 from pydantic import BaseModel, Field
+from enum import Enum
 
+
+class FileType(str, Enum):
+    """Supported file types for processing"""
+    PDF = "pdf"
+    PPTX = "pptx"
+    DOCX = "docx"
+    XLSX = "xlsx"
+    TXT = "txt"
+    
+
+class ProcessingMethod(str, Enum):
+    """Processing methods for different file types"""
+    IMAGE_BASED = "image_based"  # For PDF, PPTX - converts to images and uses Gemini Vision
+    TEXT_BASED = "text_based"    # For DOCX, XLSX, TXT - uses docling for direct text extraction
+    
 
 class PageResult(BaseModel):
     page_number: int
@@ -30,6 +46,9 @@ class AnonymizeResponse(BaseModel):
 
 class ExtractMetadataResponse(BaseModel):
     filename: str
+    file_type: str
+    processing_method: str
+    use_gemini: bool  # Whether Gemini will be used for analysis
     pages: List[PageResult]
     combined_text: str
     metadata: Metadata

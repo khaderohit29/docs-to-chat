@@ -1,11 +1,11 @@
 from typing import Dict, Any
 import logging
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .models import ExtractMetadataResponse, AnonymizeRequest, AnonymizeResponse, JargonReplacement
-from .services.pdf_service import PDFService
+from .services.document_service import DocumentService
 from .services.gemini_service import anonymize_content
 
 
@@ -27,7 +27,7 @@ app.add_middleware(
 )
 
 # Initialize services
-pdf_service = PDFService()
+document_service = DocumentService()
 
 
 @app.get("/health")
@@ -37,22 +37,30 @@ def health() -> Dict[str, str]:
 
 
 @app.post("/extract-metadata", response_model=ExtractMetadataResponse)
-async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataResponse:
-    """Extract metadata from PDF using Gemini vision model."""
+async def extract_metadata(
+    file: UploadFile = File(...),
+    use_gemini: bool = Form(None)
+) -> ExtractMetadataResponse:
+    """
+    Extract metadata from various document types (PDF, PPTX, DOCX, XLSX, TXT).
+    
+    Args:
+        file: The uploaded file
+        use_gemini: Whether to use Gemini for analysis (optional, auto-detected by default)
+    """
     
     # Validate file
     if not file.filename:
         raise HTTPException(status_code=400, detail="Filename is required")
     
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(
-            status_code=415, 
-            detail="Only PDF files are supported"
-        )
+    # Detect file type
+    file_type, error = document_service.detect_file_type(file.filename)
+    if error:
+        raise HTTPException(status_code=415, detail=error)
     
-    # Read PDF data
+    # Read file data
     try:
-        pdf_data = await file.read()
+        file_data = await file.read()
     except Exception as e:
         logger.exception("Failed to read uploaded file: %s", file.filename)
         raise HTTPException(
@@ -60,12 +68,17 @@ async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataRespo
             detail=f"Failed to read uploaded file: {str(e)}"
         )
     
-    # Extract metadata using service
-    pages, metadata, errors = pdf_service.extract_metadata_from_pdf(pdf_data, file.filename)
+    # Extract metadata using unified service
+    pages, metadata, errors, detected_file_type, processing_method = document_service.extract_metadata_from_document(
+        file_data, file.filename, use_gemini=use_gemini
+    )
     
-    # Return response without background job
+    # Return response
     return ExtractMetadataResponse(
         filename=file.filename,
+        file_type=detected_file_type.value if detected_file_type else "unknown",
+        processing_method=processing_method.value if processing_method else "unknown",
+        use_gemini=use_gemini,
         pages=pages,
         combined_text="",  # Not implemented in this version
         metadata=metadata,
@@ -75,22 +88,35 @@ async def extract_metadata(file: UploadFile = File(...)) -> ExtractMetadataRespo
 
 
 @app.post("/generate-description")
-async def generate_description(file: UploadFile = File(...)) -> Dict[str, Any]:
-    """Generate document description by analyzing ALL pages of the uploaded PDF."""
+async def generate_description(
+    file: UploadFile = File(...),
+    use_gemini: bool = Form(None)
+) -> Dict[str, Any]:
+    """
+    Generate document description by analyzing the uploaded document.
+    Supports: PDF, PPTX, DOCX, XLSX, TXT
+    
+    Args:
+        file: The uploaded file
+        use_gemini: Whether to use Gemini for analysis (optional, auto-detected by default)
+    """
     
     # Validate file
     if not file.filename:
         raise HTTPException(status_code=400, detail="Filename is required")
     
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(
-            status_code=415, 
-            detail="Only PDF files are supported"
-        )
+    # Detect file type
+    file_type, error = document_service.detect_file_type(file.filename)
+    if error:
+        raise HTTPException(status_code=415, detail=error)
     
-    # Read PDF data
+    # Auto-detect use_gemini if not provided
+    if use_gemini is None:
+        use_gemini = document_service.should_use_gemini_by_default(file_type)
+    
+    # Read file data
     try:
-        pdf_data = await file.read()
+        file_data = await file.read()
     except Exception as e:
         logger.exception("Failed to read uploaded file: %s", file.filename)
         raise HTTPException(
@@ -98,26 +124,33 @@ async def generate_description(file: UploadFile = File(...)) -> Dict[str, Any]:
             detail=f"Failed to read uploaded file: {str(e)}"
         )
     
-    logger.info("Starting description generation for: %s", file.filename)
+    logger.info("Starting description generation for: %s (type: %s, use_gemini: %s)", 
+                file.filename, file_type.value, use_gemini)
     
     try:
-        # Generate description using ALL pages from PDF
-        description, error = pdf_service.generate_document_description(pdf_data, file.filename)
+        # Generate description using unified service
+        description, error, detected_file_type, processing_method = document_service.generate_document_description(
+            file_data, file.filename, use_gemini=use_gemini
+        )
         
         if description:
+            response_data = {
+                "description": description,
+                "success": True,
+                "file_type": detected_file_type.value if detected_file_type else "unknown",
+                "processing_method": processing_method.value if processing_method else "unknown",
+                "use_gemini": use_gemini,
+            }
+            
             if error:
                 # Return description with warnings if we have one
                 logger.warning("Description generated with warnings for %s: %s", file.filename, error)
-                return {
-                    "description": description,
-                    "success": True,
-                    "warnings": [error],
-                }
-            logger.info("Description generated successfully (%d chars)", len(description))
-            return {
-                "description": description,
-                "success": True,
-            }
+                response_data["warnings"] = [error]
+            else:
+                logger.info("Description generated successfully (%d chars)", len(description))
+            
+            return response_data
+            
         # No description produced
         logger.error("Description generation failed: %s", error or "Unknown error")
         raise HTTPException(status_code=500, detail=f"Description generation failed: {error or 'unknown error'}")
