@@ -12,7 +12,8 @@ from ..models import Metadata, PageResult
 from ..utils.image_utils import (
     extract_pages_as_images,
     save_images_temporarily,
-    cleanup_temp_files
+    cleanup_temp_files,
+    convert_pptx_to_pdf_with_libreoffice
 )
 from .gemini_service import extract_metadata_with_gemini, analyze_single_page
 
@@ -42,7 +43,11 @@ def clean_markdown_content(content: str) -> str:
 
 def convert_pptx_to_images(pptx_data: bytes, max_slides: int = 999) -> Tuple[List[Image.Image], List[str]]:
     """
-    Convert PPTX slides to images.
+    Convert PPTX slides to images using LibreOffice.
+    
+    This function uses a two-step approach:
+    1. Convert PPTX to PDF using LibreOffice command-line interface
+    2. Extract images from the PDF using existing PDF processing functionality
     
     Args:
         pptx_data: Raw bytes of the PPTX file
@@ -55,53 +60,37 @@ def convert_pptx_to_images(pptx_data: bytes, max_slides: int = 999) -> Tuple[Lis
     images = []
     
     try:
-        # Try importing required libraries
-        try:
-            from pptx import Presentation
-            from io import BytesIO
-        except ImportError:
-            error_msg = "python-pptx library not installed. Please install: pip install python-pptx"
+        logger.info("Converting PPTX to images (max %d slides) using LibreOffice...", max_slides)
+        
+        # Step 1: Convert PPTX to PDF using LibreOffice
+        pdf_data, conversion_error = convert_pptx_to_pdf_with_libreoffice(pptx_data)
+        
+        if conversion_error:
+            logger.error("PPTX to PDF conversion failed: %s", conversion_error)
+            errors.append(conversion_error)
+            return images, errors
+        
+        if not pdf_data:
+            error_msg = "PPTX to PDF conversion produced no output"
             logger.error(error_msg)
             errors.append(error_msg)
             return images, errors
         
-        logger.info("Converting PPTX to images (max %d slides)...", max_slides)
+        logger.info("PPTX successfully converted to PDF, now extracting images...")
         
-        # Load presentation from bytes
-        pptx_file = BytesIO(pptx_data)
-        presentation = Presentation(pptx_file)
+        # Step 2: Extract images from the PDF
+        images, extraction_errors = extract_pages_as_images(pdf_data, max_pages=max_slides)
         
-        # Get slide dimensions
-        slide_width = presentation.slide_width
-        slide_height = presentation.slide_height
+        if extraction_errors:
+            logger.warning("Some errors occurred during image extraction: %s", '; '.join(extraction_errors))
+            errors.extend(extraction_errors)
         
-        # Convert each slide to image
-        for i, slide in enumerate(presentation.slides):
-            if i >= max_slides:
-                logger.info("Reached maximum slide limit: %d", max_slides)
-                break
-            
-            try:
-                # Export slide to image
-                # Note: Direct slide-to-image conversion requires additional dependencies
-                # For now, we'll create a placeholder approach
-                # In production, you'd use comtypes (Windows) or LibreOffice (cross-platform)
-                
-                # Create a simple representation (for now, we'll note this limitation)
-                # In a real implementation, you would use:
-                # - comtypes on Windows to automate PowerPoint
-                # - LibreOffice with unoconv for cross-platform
-                # - A cloud service like CloudConvert
-                
-                logger.warning("PPTX to image conversion requires additional setup. Using text extraction instead.")
-                errors.append(f"Slide {i+1}: Image conversion not fully implemented. Consider using PDF export from PowerPoint.")
-                
-            except Exception as e:
-                logger.warning("Error converting slide %d: %s", i + 1, e)
-                errors.append(f"Slide {i+1} conversion error: {str(e)}")
-        
-        if not images:
-            errors.append("No slides could be converted to images. Please convert PPTX to PDF first for best results.")
+        if images:
+            logger.info("Successfully extracted %d slide images from PPTX", len(images))
+        else:
+            error_msg = "No images could be extracted from converted PDF"
+            logger.error(error_msg)
+            errors.append(error_msg)
         
         return images, errors
         
