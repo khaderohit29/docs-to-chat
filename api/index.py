@@ -38,15 +38,16 @@ def health() -> Dict[str, str]:
 
 @app.post("/extract-metadata", response_model=ExtractMetadataResponse)
 async def extract_metadata(
-    file: UploadFile = File(...),
-    use_gemini: bool = Form(None)
+    file: UploadFile = File(...)
 ) -> ExtractMetadataResponse:
     """
     Extract metadata from various document types (PDF, PPTX, DOCX, XLSX, TXT).
+    Gemini usage is automatically determined based on file type:
+    - PDF/PPTX: Always uses Gemini Vision
+    - DOCX/XLSX/TXT: Uses text extraction with Gemini for metadata
     
     Args:
         file: The uploaded file
-        use_gemini: Whether to use Gemini for analysis (optional, auto-detected by default)
     """
     
     # Validate file
@@ -57,6 +58,9 @@ async def extract_metadata(
     file_type, error = document_service.detect_file_type(file.filename)
     if error:
         raise HTTPException(status_code=415, detail=error)
+    
+    # Auto-detect whether to use Gemini based on file type
+    use_gemini = document_service.should_use_gemini_by_default(file_type)
     
     # Read file data
     try:
@@ -89,16 +93,17 @@ async def extract_metadata(
 
 @app.post("/generate-description")
 async def generate_description(
-    file: UploadFile = File(...),
-    use_gemini: bool = Form(None)
+    file: UploadFile = File(...)
 ) -> Dict[str, Any]:
     """
     Generate document description by analyzing the uploaded document.
     Supports: PDF, PPTX, DOCX, XLSX, TXT
+    Gemini usage is automatically determined based on file type:
+    - PDF/PPTX: Always uses Gemini Vision for image analysis
+    - DOCX/XLSX/TXT: Uses text extraction (no Gemini for description)
     
     Args:
         file: The uploaded file
-        use_gemini: Whether to use Gemini for analysis (optional, auto-detected by default)
     """
     
     # Validate file
@@ -110,9 +115,8 @@ async def generate_description(
     if error:
         raise HTTPException(status_code=415, detail=error)
     
-    # Auto-detect use_gemini if not provided
-    if use_gemini is None:
-        use_gemini = document_service.should_use_gemini_by_default(file_type)
+    # Auto-detect whether to use Gemini based on file type
+    use_gemini = document_service.should_use_gemini_by_default(file_type)
     
     # Read file data
     try:

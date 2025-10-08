@@ -237,18 +237,6 @@ class ImageDocumentService:
                 if page_descriptions:
                     combined_description = "\n\n".join(page_descriptions)
                     
-                    # Save to markdown file in API folder
-                    api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-                    md_filename = f"{filename_base}_description.md"
-                    md_path = os.path.join(api_dir, md_filename)
-                    
-                    try:
-                        with open(md_path, 'w', encoding='utf-8') as f:
-                            f.write(combined_description)
-                        logger.info("Saved description to: %s", md_path)
-                    except Exception as e:
-                        logger.warning("Failed to save markdown file: %s", e)
-                    
                     logger.info("Combined analysis completed: %d chars from %d pages", len(combined_description), len(page_descriptions))
                     
                     # Return any errors as warnings, but don't fail if we got some descriptions
@@ -259,7 +247,7 @@ class ImageDocumentService:
                     return "", error_msg
                 
             finally:
-                # Always cleanup temporary files
+                # Always cleanup temporary image files
                 cleanup_temp_files(temp_paths)
                 
         except Exception as e:

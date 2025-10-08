@@ -25,7 +25,6 @@ const Injest = () => {
   const [uploadProgress, setUploadProgress] = React.useState(0)
   const [fileType, setFileType] = React.useState<string>("")
   const [processingMethod, setProcessingMethod] = React.useState<string>("")
-  const [useGemini, setUseGemini] = React.useState<boolean>(true)
   
   // Step 2: Metadata fields
   const [form, setForm] = React.useState({
@@ -81,10 +80,9 @@ const Injest = () => {
     setDescriptionError("")
     
     try {
-      pushActivity('info', `Generating document description... (${useGemini ? 'with Gemini AI' : 'text extraction'})`)
+      pushActivity('info', 'Generating document description...')
       const result = await generateDescriptionMutation.mutateAsync({ 
-        file: selectedFile,
-        useGemini: useGemini 
+        file: selectedFile
       })
       pushActivity('success', 'Description generated successfully')
       
@@ -171,23 +169,20 @@ const Injest = () => {
     ))
   }
 
-  // Auto-detect file type and set useGemini accordingly
-  const detectFileTypeAndSetGemini = (file: File) => {
+  // Auto-detect file type and processing method
+  const detectFileType = (file: File) => {
     const ext = file.name.toLowerCase().split('.').pop() || ''
     const imageBasedTypes = ['pdf', 'pptx']
     const textBasedTypes = ['docx', 'xlsx', 'txt']
     
     setFileType(ext)
     
-    // Auto-set useGemini based on file type
+    // Set processing method based on file type
     if (imageBasedTypes.includes(ext)) {
-      setUseGemini(true)  // Image-based always uses Gemini
       setProcessingMethod('image_based')
     } else if (textBasedTypes.includes(ext)) {
-      setUseGemini(false)  // Text-based uses docling by default, but can be toggled
       setProcessingMethod('text_based')
     } else {
-      setUseGemini(true)
       setProcessingMethod('unknown')
     }
   }
@@ -200,8 +195,8 @@ const Injest = () => {
     const file = event.target.files[0]
     setSelectedFile(file)
     
-    // Detect file type and auto-set Gemini usage
-    detectFileTypeAndSetGemini(file)
+    // Detect file type and processing method
+    detectFileType(file)
 
     // Upload to backend and prefill metadata
     try {
@@ -220,8 +215,7 @@ const Injest = () => {
       }, 200)
 
       const data = await extractMetadataMutation.mutateAsync({ 
-        file: file,
-        useGemini: useGemini 
+        file: file
       })
       const meta = data?.metadata || {}
       
@@ -395,29 +389,6 @@ const Injest = () => {
                       </div>
                     )}
                   </div>
-                  
-                  {/* Gemini Toggle */}
-                  {processingMethod === 'text_based' && (
-                    <div className="rounded-md border border-border bg-card p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex-1">
-                          <Label htmlFor="use-gemini" className="text-sm font-medium cursor-pointer">
-                            Use Gemini AI Enhancement
-                          </Label>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Enable AI-powered analysis for better metadata extraction
-                          </p>
-                        </div>
-                        <input
-                          id="use-gemini"
-                          type="checkbox"
-                          checked={useGemini}
-                          onChange={(e) => setUseGemini(e.target.checked)}
-                          className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-2 focus:ring-primary"
-                        />
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -467,29 +438,6 @@ const Injest = () => {
           )}
         </div>
         
-        {/* Gemini Toggle for text-based files */}
-        {processingMethod === 'text_based' && !documentDescription && (
-          <div className="mb-3 rounded-md border border-border bg-card p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <Label htmlFor="use-gemini-analysis" className="text-xs font-medium cursor-pointer">
-                  Use Gemini AI
-                </Label>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  AI-powered analysis
-                </p>
-              </div>
-              <input
-                id="use-gemini-analysis"
-                type="checkbox"
-                checked={useGemini}
-                onChange={(e) => setUseGemini(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-2 focus:ring-primary"
-              />
-            </div>
-          </div>
-        )}
-        
         {!documentDescription && !isGeneratingDescription && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
@@ -500,7 +448,7 @@ const Injest = () => {
               disabled={!selectedFile}
               className="w-full"
             >
-              {!selectedFile ? "Upload a file first" : `Generate Description ${useGemini ? '(with Gemini)' : '(Text extraction)'}`}
+              {!selectedFile ? "Upload a file first" : "Generate Description"}
             </Button>
           </div>
         )}

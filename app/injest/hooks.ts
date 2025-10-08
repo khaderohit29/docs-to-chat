@@ -20,17 +20,13 @@ type ExtractMetadataResponse = {
 
 type GenerateDescriptionPayload = {
   file: File
-  useGemini?: boolean
 }
 
 export function useGenerateDescription() {
   return useMutation<{ description: string; success: boolean; warnings?: string[]; file_type?: string; processing_method?: string; use_gemini?: boolean }, Error, GenerateDescriptionPayload>({
-    mutationFn: async ({ file, useGemini }: GenerateDescriptionPayload) => {
+    mutationFn: async ({ file }: GenerateDescriptionPayload) => {
       const formData = new FormData()
       formData.append("file", file)
-      if (useGemini !== undefined) {
-        formData.append("use_gemini", String(useGemini))
-      }
       const res = await fetch(`${API_BASE}/generate-description`, { method: 'POST', body: formData })
       if (!res.ok) throw new Error(await res.text())
       return res.json()
@@ -52,17 +48,13 @@ export function useAnonymize(): UseMutationResult<{ anonymized_content: string; 
 
 type ExtractMetadataPayload = {
   file: File
-  useGemini?: boolean
 }
 
 export function useExtractMetadata(): UseMutationResult<ExtractMetadataResponse, Error, ExtractMetadataPayload> {
   return useMutation<ExtractMetadataResponse, Error, ExtractMetadataPayload>({
-    mutationFn: async ({ file, useGemini }: ExtractMetadataPayload) => {
+    mutationFn: async ({ file }: ExtractMetadataPayload) => {
       const formData = new FormData()
       formData.append("file", file)
-      if (useGemini !== undefined) {
-        formData.append("use_gemini", String(useGemini))
-      }
       const res = await fetch(`${API_BASE}/extract-metadata`, { method: 'POST', body: formData })
       if (!res.ok) throw new Error(await res.text())
       return res.json()
