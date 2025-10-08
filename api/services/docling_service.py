@@ -186,7 +186,7 @@ class DoclingService:
         """
         Extract text for metadata extraction (first 2 pages only).
         For DOCX: extracts header + first ~10 paragraphs.
-        For XLSX/TXT: extracts all content.
+        For XLSX/TXT: extracts first ~500 characters for metadata.
         
         Args:
             file_data: Raw bytes of the document
@@ -195,11 +195,21 @@ class DoclingService:
         Returns:
             Tuple of (extracted_text, pages, errors)
         """
+        file_ext = os.path.splitext(filename)[1].lower()
+        
         # Extract limited text for metadata (first 2 pages ~ 10 paragraphs)
         text, extraction_errors = self.extract_text_from_document(file_data, filename, max_paragraphs=10)
         
         if not text:
             return "", [], extraction_errors
+        
+        # For non-DOCX files (XLSX, TXT) processed by docling, limit to 500 characters for metadata
+        # DOCX already has paragraph limiting, so only truncate for other formats
+        if file_ext != '.docx':
+            original_length = len(text)
+            text = text[:500]
+            logger.info("Truncated %s text from %d to %d characters for metadata extraction", 
+                       file_ext, original_length, len(text))
         
         pages = [PageResult(
             page_number=1,
