@@ -12,6 +12,12 @@ class Settings:
     # CORS Configuration
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
     
+    # Database Configuration
+    DATABASE_URL = os.getenv(
+        "DATABASE_URL", 
+        "postgresql://quantum_user:quantum_pass@localhost:5432/quantum"
+    )
+    
     # Gemini Configuration
     GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
     GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
@@ -20,6 +26,10 @@ class Settings:
     MAX_IMAGE_SIDE_PX = 1600
     PDF_DPI = 200
     MAX_PAGES_TO_PROCESS = 2
+    
+    # Embedding Configuration
+    EMBEDDING_MODEL = "BAAI/bge-base-en-v1.5"
+    EMBEDDING_DIMENSION = 768
     
     # Company Categories
     COMPANY_CATEGORIES = [

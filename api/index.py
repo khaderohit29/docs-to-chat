@@ -2,19 +2,56 @@ from typing import Dict, Any
 import logging
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 
 from .config import settings
-from .models import ExtractMetadataResponse, AnonymizeRequest, AnonymizeResponse, JargonReplacement
+from .models import (
+    ExtractMetadataResponse, 
+    AnonymizeRequest, 
+    AnonymizeResponse, 
+    JargonReplacement,
+    DocumentSubmitRequest,
+    DocumentSubmitResponse,
+    DocumentSearchRequest,
+    DocumentSearchResponse
+)
 from .services.document_service import DocumentService
 from .services.gemini_service import anonymize_content
+from .database import get_db_pool, close_db_pool
+from .services.document_store_service import document_store_service
 
 
-
-# Initialize FastAPI app
-app = FastAPI(title=settings.API_TITLE, version=settings.API_VERSION)
 
 # Logger
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Manage application lifespan - startup and shutdown"""
+    # Startup
+    logger.info("Starting up application...")
+    try:
+        # Initialize database connection pool
+        await get_db_pool()
+        logger.info("Database connection pool initialized")
+    except Exception as e:
+        logger.error(f"Failed to initialize database: {e}")
+    
+    yield
+    
+    # Shutdown
+    logger.info("Shutting down application...")
+    await close_db_pool()
+    logger.info("Database connection pool closed")
+
+
+# Initialize FastAPI app
+app = FastAPI(
+    title=settings.API_TITLE, 
+    version=settings.API_VERSION,
+    lifespan=lifespan
+)
 
 # Configure CORS
 allowed_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
@@ -213,6 +250,106 @@ async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
 
 
 
+@app.post("/submit-document", response_model=DocumentSubmitResponse)
+async def submit_document(request: DocumentSubmitRequest) -> DocumentSubmitResponse:
+    """
+    Submit a complete document with metadata and anonymized content.
+    The anonymized text will be converted to embeddings and stored in the database.
+    
+    Args:
+        request: Document submission request with all metadata and content
+    """
+    try:
+        # Validate required fields
+        if not request.file_name:
+            return DocumentSubmitResponse(
+                success=False,
+                message="File name is required",
+                errors=["file_name is required"]
+            )
+        
+        if not request.anonymized_text or not request.anonymized_text.strip():
+            return DocumentSubmitResponse(
+                success=False,
+                message="Anonymized text is required",
+                errors=["anonymized_text is required"]
+            )
+        
+        logger.info(f"Submitting document: {request.file_name}")
+        
+        # Get database pool
+        db_pool = await get_db_pool()
+        
+        # Store document with embedding
+        result = await document_store_service.store_document(request, db_pool)
+        
+        if result.get("success"):
+            logger.info(f"Document stored successfully with ID: {result['document_id']}")
+            return DocumentSubmitResponse(
+                success=True,
+                document_id=result["document_id"],
+                message=f"Document stored successfully with ID: {result['document_id']}",
+                errors=[]
+            )
+        else:
+            logger.error(f"Failed to store document: {result.get('error')}")
+            return DocumentSubmitResponse(
+                success=False,
+                message="Failed to store document",
+                errors=[result.get("error", "Unknown error")]
+            )
+            
+    except Exception as e:
+        logger.exception("Error submitting document")
+        return DocumentSubmitResponse(
+            success=False,
+            message="Internal server error",
+            errors=[str(e)]
+        )
+
+
+@app.post("/search-documents", response_model=DocumentSearchResponse)
+async def search_documents(request: DocumentSearchRequest) -> DocumentSearchResponse:
+    """
+    Search documents using vector similarity search.
+    
+    Args:
+        request: Search request with query text and optional filters
+    """
+    try:
+        if not request.query or not request.query.strip():
+            return DocumentSearchResponse(
+                success=False,
+                results=[],
+                total=0,
+                errors=["Query is required"]
+            )
+        
+        logger.info(f"Searching documents with query: {request.query}")
+        
+        # Get database pool
+        db_pool = await get_db_pool()
+        
+        # Search documents
+        results = await document_store_service.search_documents(request, db_pool)
+        
+        return DocumentSearchResponse(
+            success=True,
+            results=results,
+            total=len(results),
+            errors=[]
+        )
+        
+    except Exception as e:
+        logger.exception("Error searching documents")
+        return DocumentSearchResponse(
+            success=False,
+            results=[],
+            total=0,
+            errors=[str(e)]
+        )
+
+
 @app.get("/")
 def root():
     """Root endpoint with API information."""
@@ -223,7 +360,9 @@ def root():
             "health": "/health",
             "extract": "/extract-metadata",
             "anonymize": "/anonymize",
-            "generate_description": "/generate-description"
+            "generate_description": "/generate-description",
+            "submit_document": "/submit-document",
+            "search_documents": "/search-documents"
         }
     }
 

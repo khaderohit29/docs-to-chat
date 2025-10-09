@@ -1,7 +1,7 @@
 "use client"
 
 import React from "react"
-import { useAnonymize, useGenerateDescription, useExtractMetadata } from "./hooks"
+import { useAnonymize, useGenerateDescription, useExtractMetadata, useSubmitDocument } from "./hooks"
 import { useSearchParams, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -68,6 +68,7 @@ const Injest = () => {
   const generateDescriptionMutation = useGenerateDescription()
   const anonymizeMutation = useAnonymize()
   const extractMetadataMutation = useExtractMetadata()
+  const submitDocumentMutation = useSubmitDocument()
 
   // Generate description function
   const generateDescription = async () => {
@@ -255,6 +256,69 @@ const Injest = () => {
 
   const handleSkip = () => {
     router.push(`?step=${step + 1}${id ? `&id=${id}` : ""}`)
+  }
+
+  // Submit final document
+  const handleSubmit = async () => {
+    if (!selectedFile) {
+      alert("Please upload a file first")
+      return
+    }
+
+    if (!anonymizedText || !anonymizedText.trim()) {
+      alert("Please generate anonymized text first")
+      return
+    }
+
+    setIsProcessing(true)
+    try {
+      pushActivity('info', 'Submitting document to database...')
+      
+      const validJargons = jargons.filter(j => j.jargon.trim() && j.replacement.trim())
+      
+      const result = await submitDocumentMutation.mutateAsync({
+        file_name: selectedFile.name,
+        file_type: fileType,
+        file_size: selectedFile.size,
+        processing_method: processingMethod,
+        anonymized_title: form.anonymized_title,
+        year_of_study: form.year_of_study,
+        countries_markets: form.countries_markets,
+        status: "completed",
+        research_methodologies: form.research_methodologies,
+        study_type: form.study_type,
+        document_type: form.document_type,
+        client_category: form.client_category,
+        client_anonymized_name: form.client_anonymized_name,
+        miscellaneous_tags: form.miscellaneous_tags,
+        team_access_region: form.team_access_region,
+        consumer_segments: form.consumer_segments,
+        anonymized_text: anonymizedText,
+        document_description: documentDescription,
+        jargons: validJargons.map(j => ({ jargon: j.jargon, replacement: j.replacement }))
+      })
+
+      if (result.success) {
+        pushActivity('success', `Document submitted successfully! ID: ${result.document_id}`)
+        alert(`✅ Document submitted successfully!\n\nDocument ID: ${result.document_id}\n\nThe document has been stored with embeddings for semantic search.`)
+        
+        // Reset form and redirect to step 1
+        setTimeout(() => {
+          router.push("?step=1")
+          window.location.reload()
+        }, 2000)
+      } else {
+        pushActivity('error', `Submission failed: ${result.errors?.join(', ')}`)
+        alert(`❌ Submission failed: ${result.errors?.join(', ')}`)
+      }
+    } catch (error) {
+      console.error("❌ Error submitting document:", error)
+      const errorMessage = error instanceof Error ? error.message : String(error)
+      pushActivity('error', `Submission failed: ${errorMessage}`)
+      alert(`❌ Submission failed: ${errorMessage}`)
+    } finally {
+      setIsProcessing(false)
+    }
   }
 
   // Clean progress indicator component
@@ -897,8 +961,8 @@ const Injest = () => {
               <Button variant="outline" onClick={handleSkip}>
                 Skip
               </Button>
-              <Button onClick={runAnonymization} className="flex-1" disabled={isProcessing}>
-                {isProcessing ? (<><div className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>Processing...</>) : ("Submit")}
+              <Button onClick={handleSubmit} className="flex-1" disabled={isProcessing || !anonymizedText.trim()}>
+                {isProcessing ? (<><div className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>Submitting...</>) : ("Submit to Database")}
               </Button>
             </div>
           </CardContent>

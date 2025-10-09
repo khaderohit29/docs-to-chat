@@ -62,4 +62,50 @@ export function useExtractMetadata(): UseMutationResult<ExtractMetadataResponse,
   })
 }
 
+type SubmitDocumentPayload = {
+  file_name: string
+  file_type?: string
+  file_size?: number
+  processing_method?: string
+  anonymized_title?: string
+  year_of_study?: string
+  countries_markets?: string[]
+  status?: string
+  research_methodologies?: string[]
+  study_type?: string
+  document_type?: string
+  client_category?: string
+  client_anonymized_name?: string
+  miscellaneous_tags?: string[]
+  team_access_region?: string
+  consumer_segments?: string[]
+  anonymized_text: string
+  document_description?: string
+  jargons?: Array<{ jargon: string; replacement: string }>
+}
+
+type SubmitDocumentResponse = {
+  success: boolean
+  document_id?: string
+  message: string
+  errors?: string[]
+}
+
+export function useSubmitDocument(): UseMutationResult<SubmitDocumentResponse, Error, SubmitDocumentPayload> {
+  return useMutation<SubmitDocumentResponse, Error, SubmitDocumentPayload>({
+    mutationFn: async (payload: SubmitDocumentPayload) => {
+      const res = await fetch(`${API_BASE}/submit-document`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+      if (!res.ok) {
+        const errorText = await res.text()
+        throw new Error(errorText || 'Failed to submit document')
+      }
+      return res.json()
+    },
+  })
+}
+
 

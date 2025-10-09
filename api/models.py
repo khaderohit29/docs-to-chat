@@ -56,3 +56,70 @@ class ExtractMetadataResponse(BaseModel):
     description_job_id: Optional[str] = None
 
 
+class DocumentSubmitRequest(BaseModel):
+    """Request model for submitting a complete document"""
+    # File information
+    file_name: str
+    file_type: Optional[str] = None
+    file_size: Optional[int] = None
+    processing_method: Optional[str] = None
+    
+    # Metadata fields
+    anonymized_title: Optional[str] = None
+    year_of_study: Optional[str] = None
+    countries_markets: List[str] = Field(default_factory=list)
+    status: str = "uploaded"
+    research_methodologies: List[str] = Field(default_factory=list)
+    study_type: Optional[str] = None
+    document_type: Optional[str] = None
+    client_category: Optional[str] = None
+    client_anonymized_name: Optional[str] = None
+    miscellaneous_tags: List[str] = Field(default_factory=list)
+    team_access_region: Optional[str] = None
+    consumer_segments: List[str] = Field(default_factory=list)
+    
+    # Content
+    anonymized_text: str
+    document_description: Optional[str] = None
+    
+    # Jargons
+    jargons: List[JargonReplacement] = Field(default_factory=list)
+
+
+class DocumentSubmitResponse(BaseModel):
+    """Response model for document submission"""
+    success: bool
+    document_id: Optional[str] = None
+    message: str
+    errors: List[str] = Field(default_factory=list)
+
+
+class DocumentSearchRequest(BaseModel):
+    """Request model for searching documents"""
+    query: str
+    limit: int = Field(default=10, ge=1, le=100)
+    client_category: Optional[str] = None
+    year_of_study: Optional[str] = None
+
+
+class DocumentSearchResult(BaseModel):
+    """Single document search result"""
+    id: str
+    file_name: str
+    anonymized_title: Optional[str]
+    client_category: Optional[str]
+    year_of_study: Optional[str]
+    team_access_region: Optional[str]
+    similarity_score: float
+    snippet: str
+    created_at: str
+
+
+class DocumentSearchResponse(BaseModel):
+    """Response model for document search"""
+    success: bool
+    results: List[DocumentSearchResult]
+    total: int
+    errors: List[str] = Field(default_factory=list)
+
+
