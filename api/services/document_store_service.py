@@ -59,50 +59,47 @@ class DocumentStoreService:
                 query = """
                     INSERT INTO documents (
                         id, file_name, file_type, file_size, processing_method,
-                        anonymized_title, year_of_study, countries_markets,
-                        status, research_methodologies, study_type, document_type,
-                        client_category, client_anonymized_name, miscellaneous_tags,
-                        team_access_region, consumer_segments,
+                        anonymized_title, year_of_study, study_region,
+                        status, client_categories, study_types, research_methodologies,
+                        consumer_segments, miscellaneous_tags,
                         anonymized_text, document_description, jargons, embedding
                     ) VALUES (
                         %s, %s, %s, %s, %s,
                         %s, %s, %s,
                         %s, %s, %s, %s,
-                        %s, %s, %s,
                         %s, %s,
                         %s, %s, %s, %s::vector
                     )
                     RETURNING id, created_at
                 """
                 
-                result = await conn.execute(
-                    query,
-                    (
-                        document_id,
-                        request.file_name,
-                        request.file_type,
-                        request.file_size,
-                        request.processing_method,
-                        request.anonymized_title,
-                        request.year_of_study,
-                        request.countries_markets,
-                        request.status,
-                        request.research_methodologies,
-                        request.study_type,
-                        request.document_type,
-                        request.client_category,
-                        request.client_anonymized_name,
-                        request.miscellaneous_tags,
-                        request.team_access_region,
-                        request.consumer_segments,
-                        request.anonymized_text,
-                        request.document_description,
-                        jargons_json,
-                        embedding_str
+                # Use cursor for INSERT ... RETURNING
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        query,
+                        (
+                            document_id,
+                            request.file_name,
+                            request.file_type,
+                            request.file_size,
+                            request.processing_method,
+                            request.anonymized_title,
+                            request.year_of_study,
+                            request.study_region,
+                            request.status,
+                            request.client_categories,
+                            request.study_types,
+                            request.research_methodologies,
+                            request.consumer_segments,
+                            request.miscellaneous_tags,
+                            request.anonymized_text,
+                            request.document_description,
+                            jargons_json,
+                            embedding_str
+                        )
                     )
-                )
-                
-                row = await result.fetchone()
+                    
+                    row = await cur.fetchone()
                 
                 logger.info(f"Document stored successfully with ID: {row[0]}")
                 
@@ -146,9 +143,13 @@ class DocumentStoreService:
             conditions = []
             params = [embedding_str, embedding_str, request.limit]
             
-            if request.client_category:
-                conditions.append("client_category = %s")
-                params.insert(-1, request.client_category)
+            if request.client_categories:
+                conditions.append("client_categories && %s")  # Overlap operator for arrays
+                params.insert(-1, request.client_categories)
+            
+            if request.study_types:
+                conditions.append("study_types && %s")  # Overlap operator for arrays
+                params.insert(-1, request.study_types)
             
             if request.year_of_study:
                 conditions.append("year_of_study = %s")
@@ -163,9 +164,10 @@ class DocumentStoreService:
                     id,
                     file_name,
                     anonymized_title,
-                    client_category,
+                    client_categories,
+                    study_types,
                     year_of_study,
-                    team_access_region,
+                    study_region,
                     anonymized_text,
                     created_at,
                     1 - (embedding <=> %s::vector) as similarity_score
@@ -176,24 +178,26 @@ class DocumentStoreService:
             """
             
             async with db_pool.connection() as conn:
-                result = await conn.execute(query, params)
-                rows = await result.fetchall()
+                async with conn.cursor() as cur:
+                    await cur.execute(query, params)
+                    rows = await cur.fetchall()
                 
                 results = []
                 for row in rows:
                     # Create snippet from anonymized text
-                    snippet = row[6][:200] + "..." if len(row[6]) > 200 else row[6]
+                    snippet = row[7][:200] + "..." if len(row[7]) > 200 else row[7]
                     
                     results.append(DocumentSearchResult(
                         id=str(row[0]),
                         file_name=row[1],
                         anonymized_title=row[2],
-                        client_category=row[3],
-                        year_of_study=row[4],
-                        team_access_region=row[5],
-                        similarity_score=float(row[8]),
+                        client_categories=row[3],
+                        study_types=row[4],
+                        year_of_study=row[5],
+                        study_region=row[6],
+                        similarity_score=float(row[9]),
                         snippet=snippet,
-                        created_at=row[7].isoformat()
+                        created_at=row[8].isoformat()
                     ))
                 
                 logger.info(f"Found {len(results)} documents")
@@ -223,18 +227,18 @@ class DocumentStoreService:
                 query = """
                     SELECT 
                         id, file_name, file_type, file_size, processing_method,
-                        anonymized_title, year_of_study, countries_markets,
-                        status, research_methodologies, study_type, document_type,
-                        client_category, client_anonymized_name, miscellaneous_tags,
-                        team_access_region, consumer_segments,
+                        anonymized_title, year_of_study, study_region,
+                        status, client_categories, study_types, research_methodologies,
+                        consumer_segments, miscellaneous_tags,
                         anonymized_text, document_description, jargons,
                         created_at, updated_at
                     FROM documents
                     WHERE id = %s
                 """
                 
-                result = await conn.execute(query, (document_id,))
-                row = await result.fetchone()
+                async with conn.cursor() as cur:
+                    await cur.execute(query, (document_id,))
+                    row = await cur.fetchone()
                 
                 if not row:
                     return None
@@ -242,10 +246,9 @@ class DocumentStoreService:
                 # Convert row tuple to dictionary
                 columns = [
                     "id", "file_name", "file_type", "file_size", "processing_method",
-                    "anonymized_title", "year_of_study", "countries_markets",
-                    "status", "research_methodologies", "study_type", "document_type",
-                    "client_category", "client_anonymized_name", "miscellaneous_tags",
-                    "team_access_region", "consumer_segments",
+                    "anonymized_title", "year_of_study", "study_region",
+                    "status", "client_categories", "study_types", "research_methodologies",
+                    "consumer_segments", "miscellaneous_tags",
                     "anonymized_text", "document_description", "jargons",
                     "created_at", "updated_at"
                 ]

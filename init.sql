@@ -11,19 +11,18 @@ CREATE TABLE IF NOT EXISTS documents (
     file_size BIGINT,
     processing_method VARCHAR(50),
     
-    -- Metadata fields
+    -- Metadata fields (matching form field names)
     anonymized_title TEXT,
     year_of_study VARCHAR(10),
-    countries_markets TEXT[],
+    study_region VARCHAR(100),
     status VARCHAR(50) DEFAULT 'uploaded',
+    
+    -- Multi-select fields (arrays)
+    client_categories TEXT[],
+    study_types TEXT[],
     research_methodologies TEXT[],
-    study_type VARCHAR(100),
-    document_type VARCHAR(100),
-    client_category VARCHAR(100),
-    client_anonymized_name VARCHAR(200),
-    miscellaneous_tags TEXT[],
-    team_access_region VARCHAR(100),
     consumer_segments TEXT[],
+    miscellaneous_tags TEXT[],
     
     -- Anonymized content
     anonymized_text TEXT,
@@ -51,8 +50,11 @@ CREATE INDEX IF NOT EXISTS documents_created_at_idx ON documents (created_at DES
 -- Create index on status for filtering
 CREATE INDEX IF NOT EXISTS documents_status_idx ON documents (status);
 
--- Create index on client_category for filtering
-CREATE INDEX IF NOT EXISTS documents_client_category_idx ON documents (client_category);
+-- Create indexes on multi-select fields for filtering
+CREATE INDEX IF NOT EXISTS documents_client_categories_idx ON documents USING GIN (client_categories);
+CREATE INDEX IF NOT EXISTS documents_study_types_idx ON documents USING GIN (study_types);
+CREATE INDEX IF NOT EXISTS documents_research_methodologies_idx ON documents USING GIN (research_methodologies);
+CREATE INDEX IF NOT EXISTS documents_consumer_segments_idx ON documents USING GIN (consumer_segments);
 
 -- Function to update updated_at timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -76,7 +78,11 @@ SELECT
     file_name,
     anonymized_title,
     year_of_study,
-    client_category,
+    client_categories,
+    study_types,
+    research_methodologies,
+    consumer_segments,
+    study_region,
     status,
     created_at,
     updated_at

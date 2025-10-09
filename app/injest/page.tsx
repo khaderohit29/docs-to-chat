@@ -10,6 +10,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
+import { 
+  MultiSelect, 
+  MultiSelectContent, 
+  MultiSelectGroup, 
+  MultiSelectItem, 
+  MultiSelectTrigger, 
+  MultiSelectValue 
+} from "@/components/ui/multi-select"
 
 
 
@@ -30,16 +38,13 @@ const Injest = () => {
   const [form, setForm] = React.useState({
     anonymized_title: "",
     year_of_study: "",
-    countries_markets: [] as string[],
+    study_region: "",
     status: "uploaded",
+    client_categories: [] as string[],
+    study_types: [] as string[],
     research_methodologies: [] as string[],
-    study_type: "",
-    document_type: "",
-    client_category: "",
-    client_anonymized_name: "",
-    miscellaneous_tags: [] as string[],
-    team_access_region: "",
     consumer_segments: [] as string[],
+    miscellaneous_tags: [] as string[],
   })
   
   // Step 3: Anonymized text
@@ -111,7 +116,7 @@ const Injest = () => {
       const validJargons = jargons.filter(j => j.jargon.trim() && j.replacement.trim())
       const result = await anonymizeMutation.mutateAsync({
         content: documentDescription,
-        client_category: form.client_category || "Company",
+        client_category: form.client_categories.length > 0 ? form.client_categories[0] : "Company",
         jargons: validJargons,
         document_description: documentDescription.substring(0, 500)
       })
@@ -133,22 +138,43 @@ const Injest = () => {
     }
   }
  
+  // Multi-select options (simple arrays with value/label pairs)
   const clientCategoryOptions = [
-    "FMCG",
-    "Automotive",
-    "Hospitality",
-    "NGO",
-    "Technology",
-    "Finance",
-    "Healthcare",
-    "Retail",
-    "Energy",
-    "Telecom",
+    { label: "FMCG", value: "FMCG" },
+    { label: "Automotive", value: "Automotive" },
+    { label: "Hospitality", value: "Hospitality" },
+    { label: "NGO", value: "NGO" },
+    { label: "Technology", value: "Technology" },
+    { label: "Finance", value: "Finance" },
+    { label: "Healthcare", value: "Healthcare" },
+    { label: "Retail", value: "Retail" },
+    { label: "Energy", value: "Energy" },
+    { label: "Telecom", value: "Telecom" },
   ]
-  const consumerSegmentOptions = ["Senior", "Gen Z", "HB (high-builder)"]
-  const methodologyOptions = ["semiotic analysis", "IDIs", "quantitative survey"]
-  const studyTypeOptions = ["Innovation study", "Consumer research study", "Strategic report"]
-  const miscTagOptions = ["award-winning", "exploratory study", "new methodology"]
+  
+  const consumerSegmentOptions = [
+    { label: "Senior", value: "Senior" },
+    { label: "Gen Z", value: "Gen Z" },
+    { label: "HB (high-builder)", value: "HB (high-builder)" }
+  ]
+  
+  const methodologyOptions = [
+    { label: "Semiotic Analysis", value: "semiotic analysis" },
+    { label: "IDIs", value: "IDIs" },
+    { label: "Quantitative Survey", value: "quantitative survey" }
+  ]
+  
+  const studyTypeOptions = [
+    { label: "Innovation Study", value: "Innovation study" },
+    { label: "Consumer Research Study", value: "Consumer research study" },
+    { label: "Strategic Report", value: "Strategic report" }
+  ]
+  
+  const miscTagOptions = [
+    { label: "Award-winning", value: "award-winning" },
+    { label: "Exploratory Study", value: "exploratory study" },
+    { label: "New Methodology", value: "new methodology" }
+  ]
 
   // Jargon management functions
   const addJargon = () => {
@@ -227,10 +253,9 @@ const Injest = () => {
       setForm((f) => ({
         ...f,
         anonymized_title: meta.title || f.anonymized_title,
-        team_access_region: meta.region || f.team_access_region,
+        study_region: meta.region || f.study_region,
         year_of_study: meta.year || f.year_of_study,
-        client_anonymized_name: meta.company_name || f.client_anonymized_name,
-        client_category: meta.company_category || f.client_category,
+        client_categories: meta.company_category ? [meta.company_category] : f.client_categories,
       }))
       
       // No background job anymore
@@ -283,16 +308,13 @@ const Injest = () => {
         processing_method: processingMethod,
         anonymized_title: form.anonymized_title,
         year_of_study: form.year_of_study,
-        countries_markets: form.countries_markets,
+        study_region: form.study_region,
         status: "completed",
+        client_categories: form.client_categories,
+        study_types: form.study_types,
         research_methodologies: form.research_methodologies,
-        study_type: form.study_type,
-        document_type: form.document_type,
-        client_category: form.client_category,
-        client_anonymized_name: form.client_anonymized_name,
-        miscellaneous_tags: form.miscellaneous_tags,
-        team_access_region: form.team_access_region,
         consumer_segments: form.consumer_segments,
+        miscellaneous_tags: form.miscellaneous_tags,
         anonymized_text: anonymizedText,
         document_description: documentDescription,
         jargons: validJargons.map(j => ({ jargon: j.jargon, replacement: j.replacement }))
@@ -647,125 +669,132 @@ const Injest = () => {
               </div>
               
               <div className="grid gap-2">
-                <Label htmlFor="region" className="text-sm font-medium">Region</Label>
+                <Label htmlFor="region" className="text-sm font-medium">Study Region</Label>
                 <Input
                   id="region"
-                  placeholder="e.g., Thailand"
-                  value={form.team_access_region || ""}
-                  onChange={(e) => setForm((f) => ({ ...f, team_access_region: e.target.value }))}
+                  placeholder="e.g., Thailand, Southeast Asia, Global"
+                  value={form.study_region || ""}
+                  onChange={(e) => setForm((f) => ({ ...f, study_region: e.target.value }))}
                 />
               </div>
               
               <div className="grid gap-2">
-                <Label htmlFor="client-category" className="text-sm font-medium">Client Category</Label>
-                <Select
-                  value={form.client_category || ""}
-                  onValueChange={(value) => setForm((f) => ({ ...f, client_category: value }))}
+                <Label htmlFor="client-categories" className="text-sm font-medium">Client Categories</Label>
+                <MultiSelect
+                  values={form.client_categories}
+                  onValuesChange={(values) => setForm((f) => ({ ...f, client_categories: values }))}
                 >
-                  <SelectTrigger id="client-category" className="w-full">
-                    <SelectValue placeholder="Select Client Category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clientCategoryOptions.map((opt) => (
-                      <SelectItem key={opt} value={opt}>
-                        {opt}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <MultiSelectTrigger className="w-full">
+                    <MultiSelectValue placeholder="Select Client Categories" />
+                  </MultiSelectTrigger>
+                  <MultiSelectContent>
+                    <MultiSelectGroup>
+                      {clientCategoryOptions.map((opt) => (
+                        <MultiSelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </MultiSelectItem>
+                      ))}
+                    </MultiSelectGroup>
+                  </MultiSelectContent>
+                </MultiSelect>
               </div>
               
               <div className="grid gap-2">
-                <Label htmlFor="study-type" className="text-sm font-medium">Study Type</Label>
-                <Select
-                  value={form.study_type || ""}
-                  onValueChange={(value) => setForm((f) => ({ ...f, study_type: value }))}
+                <Label htmlFor="study-types" className="text-sm font-medium">Study Types</Label>
+                <MultiSelect
+                  values={form.study_types}
+                  onValuesChange={(values) => setForm((f) => ({ ...f, study_types: values }))}
                 >
-                  <SelectTrigger id="study-type" className="w-full">
-                    <SelectValue placeholder="Select Study Type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {studyTypeOptions.map((opt) => (
-                      <SelectItem key={opt} value={opt}>
-                        {opt}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <MultiSelectTrigger className="w-full">
+                    <MultiSelectValue placeholder="Select Study Types" />
+                  </MultiSelectTrigger>
+                  <MultiSelectContent>
+                    <MultiSelectGroup>
+                      {studyTypeOptions.map((opt) => (
+                        <MultiSelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </MultiSelectItem>
+                      ))}
+                    </MultiSelectGroup>
+                  </MultiSelectContent>
+                </MultiSelect>
               </div>
               
               <div className="grid gap-2">
-                <Label htmlFor="research-methodology" className="text-sm font-medium">Research Methodology</Label>
-                <Select
-                  value={form.research_methodologies[0] || ""}
-                  onValueChange={(value) => setForm((f) => ({ ...f, research_methodologies: [value] }))}
+                <Label htmlFor="research-methodologies" className="text-sm font-medium">Research Methodologies</Label>
+                <MultiSelect
+                  values={form.research_methodologies}
+                  onValuesChange={(values) => setForm((f) => ({ ...f, research_methodologies: values }))}
                 >
-                  <SelectTrigger id="research-methodology" className="w-full">
-                    <SelectValue placeholder="Select Methodology" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {methodologyOptions.map((opt) => (
-                      <SelectItem key={opt} value={opt}>
-                        {opt}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <MultiSelectTrigger className="w-full">
+                    <MultiSelectValue placeholder="Select Research Methodologies" />
+                  </MultiSelectTrigger>
+                  <MultiSelectContent>
+                    <MultiSelectGroup>
+                      {methodologyOptions.map((opt) => (
+                        <MultiSelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </MultiSelectItem>
+                      ))}
+                    </MultiSelectGroup>
+                  </MultiSelectContent>
+                </MultiSelect>
               </div>
               
               <div className="grid gap-2">
-                <Label htmlFor="consumer-segment" className="text-sm font-medium">Consumer Segment</Label>
-                <Select
-                  value={form.consumer_segments[0] || ""}
-                  onValueChange={(value) => setForm((f) => ({ ...f, consumer_segments: [value] }))}
+                <Label htmlFor="consumer-segments" className="text-sm font-medium">Consumer Segments</Label>
+                <MultiSelect
+                  values={form.consumer_segments}
+                  onValuesChange={(values) => setForm((f) => ({ ...f, consumer_segments: values }))}
                 >
-                  <SelectTrigger id="consumer-segment" className="w-full">
-                    <SelectValue placeholder="Select Consumer Segment" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {consumerSegmentOptions.map((opt) => (
-                      <SelectItem key={opt} value={opt}>
-                        {opt}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <MultiSelectTrigger className="w-full">
+                    <MultiSelectValue placeholder="Select Consumer Segments" />
+                  </MultiSelectTrigger>
+                  <MultiSelectContent>
+                    <MultiSelectGroup>
+                      {consumerSegmentOptions.map((opt) => (
+                        <MultiSelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </MultiSelectItem>
+                      ))}
+                    </MultiSelectGroup>
+                  </MultiSelectContent>
+                </MultiSelect>
               </div>
               
               <div className="grid gap-2">
-                <Label htmlFor="miscellaneous-tag" className="text-sm font-medium">Miscellaneous Tag</Label>
-                <Select
-                  value={form.miscellaneous_tags[0] || ""}
-                  onValueChange={(value) => setForm((f) => ({ ...f, miscellaneous_tags: [value] }))}
+                <Label htmlFor="miscellaneous-tags" className="text-sm font-medium">Miscellaneous Tags</Label>
+                <MultiSelect
+                  values={form.miscellaneous_tags}
+                  onValuesChange={(values) => setForm((f) => ({ ...f, miscellaneous_tags: values }))}
                 >
-                  <SelectTrigger id="miscellaneous-tag" className="w-full">
-                    <SelectValue placeholder="Select Tag" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {miscTagOptions.map((opt) => (
-                      <SelectItem key={opt} value={opt}>
-                        {opt}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <MultiSelectTrigger className="w-full">
+                    <MultiSelectValue placeholder="Select Miscellaneous Tags" />
+                  </MultiSelectTrigger>
+                  <MultiSelectContent>
+                    <MultiSelectGroup>
+                      {miscTagOptions.map((opt) => (
+                        <MultiSelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </MultiSelectItem>
+                      ))}
+                    </MultiSelectGroup>
+                  </MultiSelectContent>
+                </MultiSelect>
               </div>
               
               <div className="grid gap-2 md:col-span-2">
-                <Label className="text-sm font-medium">Detected Company</Label>
-                {form.client_anonymized_name ? (
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center rounded-full bg-muted px-3 py-1 text-sm">
-                      {form.client_anonymized_name}
-                    </span>
-                    {form.client_category && (
-                      <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-xs">
-                        {form.client_category}
+                <Label className="text-sm font-medium">Detected Client Categories</Label>
+                {form.client_categories.length > 0 ? (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {form.client_categories.map((category, index) => (
+                      <span key={index} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-xs">
+                        {category}
                       </span>
-                    )}
+                    ))}
                   </div>
                 ) : (
-                  <span className="text-sm text-muted-foreground">No company detected</span>
+                  <span className="text-sm text-muted-foreground">No categories detected</span>
                 )}
               </div>
             </div>
@@ -905,8 +934,8 @@ const Injest = () => {
                     <h4 className="text-sm font-medium mb-2">Anonymization Settings</h4>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm">
                       <div>
-                        <span className="text-muted-foreground">Client Category:</span> 
-                        <span className="ml-2 font-medium">{form.client_category || "Not specified"}</span>
+                        <span className="text-muted-foreground">Client Categories:</span> 
+                        <span className="ml-2 font-medium">{form.client_categories.length > 0 ? form.client_categories.join(', ') : "Not specified"}</span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">Jargons:</span> 

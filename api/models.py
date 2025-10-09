@@ -64,19 +64,18 @@ class DocumentSubmitRequest(BaseModel):
     file_size: Optional[int] = None
     processing_method: Optional[str] = None
     
-    # Metadata fields
+    # Metadata fields (matching database schema)
     anonymized_title: Optional[str] = None
     year_of_study: Optional[str] = None
-    countries_markets: List[str] = Field(default_factory=list)
+    study_region: Optional[str] = None
     status: str = "uploaded"
+    
+    # Multi-select fields (arrays)
+    client_categories: List[str] = Field(default_factory=list)
+    study_types: List[str] = Field(default_factory=list)
     research_methodologies: List[str] = Field(default_factory=list)
-    study_type: Optional[str] = None
-    document_type: Optional[str] = None
-    client_category: Optional[str] = None
-    client_anonymized_name: Optional[str] = None
-    miscellaneous_tags: List[str] = Field(default_factory=list)
-    team_access_region: Optional[str] = None
     consumer_segments: List[str] = Field(default_factory=list)
+    miscellaneous_tags: List[str] = Field(default_factory=list)
     
     # Content
     anonymized_text: str
@@ -98,7 +97,8 @@ class DocumentSearchRequest(BaseModel):
     """Request model for searching documents"""
     query: str
     limit: int = Field(default=10, ge=1, le=100)
-    client_category: Optional[str] = None
+    client_categories: Optional[List[str]] = None
+    study_types: Optional[List[str]] = None
     year_of_study: Optional[str] = None
 
 
@@ -107,9 +107,10 @@ class DocumentSearchResult(BaseModel):
     id: str
     file_name: str
     anonymized_title: Optional[str]
-    client_category: Optional[str]
+    client_categories: Optional[List[str]]
+    study_types: Optional[List[str]]
     year_of_study: Optional[str]
-    team_access_region: Optional[str]
+    study_region: Optional[str]
     similarity_score: float
     snippet: str
     created_at: str

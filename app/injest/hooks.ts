@@ -69,16 +69,13 @@ type SubmitDocumentPayload = {
   processing_method?: string
   anonymized_title?: string
   year_of_study?: string
-  countries_markets?: string[]
+  study_region?: string
   status?: string
+  client_categories?: string[]
+  study_types?: string[]
   research_methodologies?: string[]
-  study_type?: string
-  document_type?: string
-  client_category?: string
-  client_anonymized_name?: string
-  miscellaneous_tags?: string[]
-  team_access_region?: string
   consumer_segments?: string[]
+  miscellaneous_tags?: string[]
   anonymized_text: string
   document_description?: string
   jargons?: Array<{ jargon: string; replacement: string }>
