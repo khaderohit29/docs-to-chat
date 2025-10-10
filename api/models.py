@@ -102,6 +102,16 @@ class DocumentSearchRequest(BaseModel):
     year_of_study: Optional[str] = None
 
 
+class DocumentChunk(BaseModel):
+    """Single document chunk"""
+    id: str
+    document_id: str
+    chunk_index: int
+    chunk_text: str
+    enriched_text: str
+    similarity_score: Optional[float] = None
+
+
 class DocumentSearchResult(BaseModel):
     """Single document search result"""
     id: str
@@ -114,6 +124,8 @@ class DocumentSearchResult(BaseModel):
     similarity_score: float
     snippet: str
     created_at: str
+    total_chunks: Optional[int] = None
+    matching_chunks: Optional[List[DocumentChunk]] = None
 
 
 class DocumentSearchResponse(BaseModel):

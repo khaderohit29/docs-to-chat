@@ -285,15 +285,15 @@ const Injest = () => {
 
   // Submit final document
   const handleSubmit = async () => {
-    if (!selectedFile) {
-      alert("Please upload a file first")
-      return
-    }
+    // if (!selectedFile) {
+    //   alert("Please upload a file first")
+    //   return
+    // }
 
-    if (!anonymizedText || !anonymizedText.trim()) {
-      alert("Please generate anonymized text first")
-      return
-    }
+    // if (!anonymizedText || !anonymizedText.trim()) {
+    //   alert("Please generate anonymized text first")
+    //   return
+    // }
 
     setIsProcessing(true)
     try {
@@ -302,9 +302,9 @@ const Injest = () => {
       const validJargons = jargons.filter(j => j.jargon.trim() && j.replacement.trim())
       
       const result = await submitDocumentMutation.mutateAsync({
-        file_name: selectedFile.name,
+        file_name: selectedFile?.name || "test.pdf",
         file_type: fileType,
-        file_size: selectedFile.size,
+        file_size: selectedFile?.size || 0,
         processing_method: processingMethod,
         anonymized_title: form.anonymized_title,
         year_of_study: form.year_of_study,

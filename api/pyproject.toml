@@ -19,4 +19,5 @@ dependencies = [
     "torch>=2.5.1",
     "sentence-transformers>=3.3.1",
     "psycopg[binary,pool]>=3.2.10",
+    "docling-core>=2.48.4",
 ]

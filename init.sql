@@ -1,7 +1,7 @@
 -- Enable pgvector extension
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- Create documents table with vector embeddings
+-- Create documents table (parent document metadata)
 CREATE TABLE IF NOT EXISTS documents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     
@@ -24,25 +24,48 @@ CREATE TABLE IF NOT EXISTS documents (
     consumer_segments TEXT[],
     miscellaneous_tags TEXT[],
     
-    -- Anonymized content
+    -- Anonymized content (full text)
     anonymized_text TEXT,
     document_description TEXT,
     
     -- Company jargons (stored as JSONB)
     jargons JSONB,
     
-    -- Vector embedding (768 dimensions for bge-base-en-v1.5)
-    embedding vector(768),
+    -- Chunk count
+    total_chunks INTEGER DEFAULT 0,
     
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
--- Create index on embedding for faster similarity search
-CREATE INDEX IF NOT EXISTS documents_embedding_idx ON documents 
+-- Create document_chunks table (individual chunks with embeddings)
+CREATE TABLE IF NOT EXISTS document_chunks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    document_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    
+    -- Chunk information
+    chunk_index INTEGER NOT NULL,
+    chunk_text TEXT NOT NULL,
+    enriched_text TEXT NOT NULL,
+    
+    -- Vector embedding for this chunk (768 dimensions for bge-base-en-v1.5)
+    embedding vector(768),
+    
+    -- Timestamps
+    created_at TIMESTAMP DEFAULT NOW(),
+    
+    -- Unique constraint to prevent duplicate chunks
+    UNIQUE(document_id, chunk_index)
+);
+
+-- Create indexes for document_chunks
+CREATE INDEX IF NOT EXISTS chunks_embedding_idx ON document_chunks 
 USING ivfflat (embedding vector_cosine_ops)
 WITH (lists = 100);
+
+CREATE INDEX IF NOT EXISTS chunks_document_id_idx ON document_chunks (document_id);
+CREATE INDEX IF NOT EXISTS chunks_chunk_index_idx ON document_chunks (document_id, chunk_index);
 
 -- Create index on created_at for sorting
 CREATE INDEX IF NOT EXISTS documents_created_at_idx ON documents (created_at DESC);

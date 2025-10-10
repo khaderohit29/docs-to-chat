@@ -1,5 +1,5 @@
 """
-Service for storing and retrieving documents with embeddings
+Service for storing and retrieving documents with chunked embeddings
 """
 import logging
 from typing import List, Dict, Any, Optional
@@ -12,15 +12,17 @@ from psycopg.types.json import Jsonb
 from api.models import (
     DocumentSubmitRequest, 
     DocumentSearchRequest, 
-    DocumentSearchResult
+    DocumentSearchResult,
+    DocumentChunk
 )
 from api.services.embedding_service import embedding_service
+from api.services.chunking_service import chunking_service
 
 logger = logging.getLogger(__name__)
 
 
 class DocumentStoreService:
-    """Service for managing document storage with vector embeddings"""
+    """Service for storing and retrieving documents with chunked vector embeddings"""
     
     async def store_document(
         self, 
@@ -28,22 +30,49 @@ class DocumentStoreService:
         db_pool: AsyncConnectionPool
     ) -> Dict[str, Any]:
         """
-        Store document with metadata and embedding in the database
+        Store document with chunked embeddings in the database
         
         Args:
             request: Document submission request
             db_pool: Database connection pool
             
         Returns:
-            Dictionary with document_id and success status
+            Dictionary with document_id, chunks_stored, and success status
         """
         try:
-            # Generate embedding from anonymized text
-            logger.info("Generating embedding for document")
-            embedding = embedding_service.generate_embedding(request.anonymized_text)
+            logger.info(f"Processing document: {request.file_name}")
             
-            # Convert embedding list to pgvector format string: "[1.0, 2.0, 3.0]"
-            embedding_str = "[" + ",".join(str(x) for x in embedding) + "]"
+            # Step 1: Chunk the anonymized text using Docling's hybrid chunking
+            logger.info("Chunking document text...")
+            chunks = chunking_service.chunk_text(
+                text=request.anonymized_text,
+                metadata={
+                    "file_name": request.file_name,
+                    "file_type": request.file_type
+                }
+            )
+            
+            if not chunks:
+                logger.warning("No chunks generated, using full text as single chunk")
+                chunks = [{
+                    "chunk_index": 0,
+                    "text": request.anonymized_text,
+                    "enriched_text": request.anonymized_text,
+                    "metadata": {}
+                }]
+            
+            logger.info(f"Generated {len(chunks)} chunks")
+            
+            # Step 2: Generate embeddings for all chunks in batch
+            logger.info("Generating embeddings for chunks...")
+            chunk_texts = [chunk["enriched_text"] for chunk in chunks]
+            embeddings = embedding_service.generate_embeddings_batch(chunk_texts)
+            
+            # Convert embeddings to pgvector format
+            embedding_strs = [
+                "[" + ",".join(str(x) for x in emb) + "]" 
+                for emb in embeddings
+            ]
             
             # Convert jargons to JSONB format
             jargons_json = Jsonb([
@@ -54,61 +83,89 @@ class DocumentStoreService:
             # Generate UUID for document
             document_id = str(uuid.uuid4())
             
-            # Insert document into database
+            # Step 3: Store document and chunks in database (transaction)
             async with db_pool.connection() as conn:
-                query = """
-                    INSERT INTO documents (
-                        id, file_name, file_type, file_size, processing_method,
-                        anonymized_title, year_of_study, study_region,
-                        status, client_categories, study_types, research_methodologies,
-                        consumer_segments, miscellaneous_tags,
-                        anonymized_text, document_description, jargons, embedding
-                    ) VALUES (
-                        %s, %s, %s, %s, %s,
-                        %s, %s, %s,
-                        %s, %s, %s, %s,
-                        %s, %s,
-                        %s, %s, %s, %s::vector
-                    )
-                    RETURNING id, created_at
-                """
-                
-                # Use cursor for INSERT ... RETURNING
-                async with conn.cursor() as cur:
-                    await cur.execute(
-                        query,
-                        (
-                            document_id,
-                            request.file_name,
-                            request.file_type,
-                            request.file_size,
-                            request.processing_method,
-                            request.anonymized_title,
-                            request.year_of_study,
-                            request.study_region,
-                            request.status,
-                            request.client_categories,
-                            request.study_types,
-                            request.research_methodologies,
-                            request.consumer_segments,
-                            request.miscellaneous_tags,
-                            request.anonymized_text,
-                            request.document_description,
-                            jargons_json,
-                            embedding_str
+                async with conn.transaction():
+                    # Insert parent document
+                    doc_query = """
+                        INSERT INTO documents (
+                            id, file_name, file_type, file_size, processing_method,
+                            anonymized_title, year_of_study, study_region,
+                            status, client_categories, study_types, research_methodologies,
+                            consumer_segments, miscellaneous_tags,
+                            anonymized_text, document_description, jargons, total_chunks
+                        ) VALUES (
+                            %s, %s, %s, %s, %s,
+                            %s, %s, %s,
+                            %s, %s, %s, %s,
+                            %s, %s,
+                            %s, %s, %s, %s
                         )
-                    )
+                        RETURNING id, created_at
+                    """
                     
-                    row = await cur.fetchone()
-                
-                logger.info(f"Document stored successfully with ID: {row[0]}")
-                
-                return {
-                    "success": True,
-                    "document_id": str(row[0]),
-                    "created_at": row[1].isoformat()
-                }
-                
+                    async with conn.cursor() as cur:
+                        await cur.execute(
+                            doc_query,
+                            (
+                                document_id,
+                                request.file_name,
+                                request.file_type,
+                                request.file_size,
+                                request.processing_method,
+                                request.anonymized_title,
+                                request.year_of_study,
+                                request.study_region,
+                                request.status,
+                                request.client_categories,
+                                request.study_types,
+                                request.research_methodologies,
+                                request.consumer_segments,
+                                request.miscellaneous_tags,
+                                request.anonymized_text,
+                                request.document_description,
+                                jargons_json,
+                                len(chunks)
+                            )
+                        )
+                        
+                        row = await cur.fetchone()
+                        doc_id = str(row[0])
+                        created_at = row[1].isoformat()
+                    
+                    # Insert chunks with embeddings
+                    chunk_query = """
+                        INSERT INTO document_chunks (
+                            id, document_id, chunk_index, chunk_text, enriched_text, embedding
+                        ) VALUES (
+                            %s, %s, %s, %s, %s, %s::vector
+                        )
+                    """
+                    
+                    async with conn.cursor() as cur:
+                        for i, (chunk, emb_str) in enumerate(zip(chunks, embedding_strs)):
+                            chunk_id = str(uuid.uuid4())
+                            await cur.execute(
+                                chunk_query,
+                                (
+                                    chunk_id,
+                                    document_id,
+                                    chunk["chunk_index"],
+                                    chunk["text"],
+                                    chunk["enriched_text"],
+                                    emb_str
+                                )
+                            )
+                    
+                    logger.info(f"Document stored successfully with {len(chunks)} chunks")
+                    
+                    return {
+                        "success": True,
+                        "document_id": doc_id,
+                        "chunks_stored": len(chunks),
+                        "created_at": created_at
+                    }
+                    
         except Exception as e:
             logger.error(f"Error storing document: {e}", exc_info=True)
             return {
@@ -122,14 +179,14 @@ class DocumentStoreService:
         db_pool: AsyncConnectionPool
     ) -> List[DocumentSearchResult]:
         """
-        Search documents using vector similarity
+        Search documents using chunk-based vector similarity
         
         Args:
             request: Search request with query and filters
             db_pool: Database connection pool
             
         Returns:
-            List of matching documents with similarity scores
+            List of matching documents with similarity scores and matching chunks
         """
         try:
             # Generate embedding for search query
@@ -141,64 +198,105 @@ class DocumentStoreService:
             
             # Build query with optional filters
             conditions = []
-            params = [embedding_str, embedding_str, request.limit]
+            params = [embedding_str, request.limit]
             
             if request.client_categories:
-                conditions.append("client_categories && %s")  # Overlap operator for arrays
+                conditions.append("d.client_categories && %s")
                 params.insert(-1, request.client_categories)
             
             if request.study_types:
-                conditions.append("study_types && %s")  # Overlap operator for arrays
+                conditions.append("d.study_types && %s")
                 params.insert(-1, request.study_types)
             
             if request.year_of_study:
-                conditions.append("year_of_study = %s")
+                conditions.append("d.year_of_study = %s")
                 params.insert(-1, request.year_of_study)
             
             where_clause = ""
             if conditions:
                 where_clause = "WHERE " + " AND ".join(conditions)
             
+            # Search chunks and aggregate by document
             query = f"""
+                WITH chunk_matches AS (
+                    SELECT 
+                        c.document_id,
+                        c.id as chunk_id,
+                        c.chunk_index,
+                        c.chunk_text,
+                        c.enriched_text,
+                        1 - (c.embedding <=> %s::vector) as similarity_score,
+                        ROW_NUMBER() OVER (PARTITION BY c.document_id ORDER BY c.embedding <=> %s::vector) as rank
+                    FROM document_chunks c
+                    JOIN documents d ON c.document_id = d.id
+                    {where_clause}
+                    ORDER BY c.embedding <=> %s::vector
+                )
                 SELECT 
-                    id,
-                    file_name,
-                    anonymized_title,
-                    client_categories,
-                    study_types,
-                    year_of_study,
-                    study_region,
-                    anonymized_text,
-                    created_at,
-                    1 - (embedding <=> %s::vector) as similarity_score
-                FROM documents
-                {where_clause}
-                ORDER BY embedding <=> %s::vector
+                    d.id,
+                    d.file_name,
+                    d.anonymized_title,
+                    d.client_categories,
+                    d.study_types,
+                    d.year_of_study,
+                    d.study_region,
+                    d.total_chunks,
+                    d.created_at,
+                    cm.chunk_id,
+                    cm.chunk_index,
+                    cm.chunk_text,
+                    cm.enriched_text,
+                    cm.similarity_score,
+                    cm.rank
+                FROM documents d
+                JOIN chunk_matches cm ON d.id = cm.document_id
+                WHERE cm.rank <= 3
+                ORDER BY cm.similarity_score DESC
                 LIMIT %s
             """
+            
+            # Add embedding_str to params (3 times for the query)
+            params = [embedding_str, embedding_str, embedding_str] + params[1:]
             
             async with db_pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute(query, params)
                     rows = await cur.fetchall()
                 
-                results = []
+                # Group results by document
+                docs_dict: Dict[str, Dict] = {}
                 for row in rows:
-                    # Create snippet from anonymized text
-                    snippet = row[7][:200] + "..." if len(row[7]) > 200 else row[7]
+                    doc_id = str(row[0])
                     
-                    results.append(DocumentSearchResult(
-                        id=str(row[0]),
-                        file_name=row[1],
-                        anonymized_title=row[2],
-                        client_categories=row[3],
-                        study_types=row[4],
-                        year_of_study=row[5],
-                        study_region=row[6],
-                        similarity_score=float(row[9]),
-                        snippet=snippet,
-                        created_at=row[8].isoformat()
-                    ))
+                    if doc_id not in docs_dict:
+                        docs_dict[doc_id] = {
+                            "id": doc_id,
+                            "file_name": row[1],
+                            "anonymized_title": row[2],
+                            "client_categories": row[3],
+                            "study_types": row[4],
+                            "year_of_study": row[5],
+                            "study_region": row[6],
+                            "total_chunks": row[7],
+                            "created_at": row[8].isoformat(),
+                            "similarity_score": row[13],  # Best chunk score
+                            "snippet": row[12][:200] + "..." if len(row[12]) > 200 else row[12],
+                            "matching_chunks": []
+                        }
+                    
+                    # Add chunk to document
+                    docs_dict[doc_id]["matching_chunks"].append(
+                        DocumentChunk(
+                            id=str(row[9]),
+                            document_id=doc_id,
+                            chunk_index=row[10],
+                            chunk_text=row[11],
+                            enriched_text=row[12],
+                            similarity_score=float(row[13])
+                        )
+                    )
+                
+                results = [DocumentSearchResult(**doc_data) for doc_data in docs_dict.values()]
                 
                 logger.info(f"Found {len(results)} documents")
                 return results
@@ -207,52 +305,79 @@ class DocumentStoreService:
             logger.error(f"Error searching documents: {e}", exc_info=True)
             return []
     
-    async def get_document_by_id(
+    async def get_document(
         self, 
         document_id: str, 
         db_pool: AsyncConnectionPool
     ) -> Optional[Dict[str, Any]]:
         """
-        Retrieve a document by ID
+        Retrieve a document by ID with all its chunks
         
         Args:
             document_id: UUID of the document
             db_pool: Database connection pool
             
         Returns:
-            Document data or None if not found
+            Document data with chunks or None if not found
         """
         try:
             async with db_pool.connection() as conn:
-                query = """
+                # Get document
+                doc_query = """
                     SELECT 
                         id, file_name, file_type, file_size, processing_method,
                         anonymized_title, year_of_study, study_region,
                         status, client_categories, study_types, research_methodologies,
                         consumer_segments, miscellaneous_tags,
-                        anonymized_text, document_description, jargons,
+                        anonymized_text, document_description, jargons, total_chunks,
                         created_at, updated_at
                     FROM documents
                     WHERE id = %s
                 """
                 
                 async with conn.cursor() as cur:
-                    await cur.execute(query, (document_id,))
-                    row = await cur.fetchone()
+                    await cur.execute(doc_query, (document_id,))
+                    doc_row = await cur.fetchone()
                 
-                if not row:
+                if not doc_row:
                     return None
                 
-                # Convert row tuple to dictionary
-                columns = [
+                # Get chunks
+                chunks_query = """
+                    SELECT 
+                        id, chunk_index, chunk_text, enriched_text
+                    FROM document_chunks
+                    WHERE document_id = %s
+                    ORDER BY chunk_index
+                """
+                
+                async with conn.cursor() as cur:
+                    await cur.execute(chunks_query, (document_id,))
+                    chunk_rows = await cur.fetchall()
+                
+                # Convert to dictionary
+                doc_columns = [
                     "id", "file_name", "file_type", "file_size", "processing_method",
                     "anonymized_title", "year_of_study", "study_region",
                     "status", "client_categories", "study_types", "research_methodologies",
                     "consumer_segments", "miscellaneous_tags",
-                    "anonymized_text", "document_description", "jargons",
+                    "anonymized_text", "document_description", "jargons", "total_chunks",
                     "created_at", "updated_at"
                 ]
-                return dict(zip(columns, row))
+                doc_data = dict(zip(doc_columns, doc_row))
+                
+                # Add chunks
+                doc_data["chunks"] = [
+                    {
+                        "id": str(row[0]),
+                        "chunk_index": row[1],
+                        "chunk_text": row[2],
+                        "enriched_text": row[3]
+                    }
+                    for row in chunk_rows
+                ]
+                
+                return doc_data
                 
         except Exception as e:
             logger.error(f"Error retrieving document: {e}", exc_info=True)
@@ -261,5 +386,4 @@ class DocumentStoreService:
 
 # Global instance
 document_store_service = DocumentStoreService()
-
 
