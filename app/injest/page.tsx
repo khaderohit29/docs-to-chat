@@ -273,7 +273,18 @@ export default function InjestPage() {
                 )}
 
                 {step === 2 && (
-                  <StepMetadata form={form} setForm={setForm} onBack={() => goToStep(1)} onNext={() => goToStep(3)} />
+                  <StepMetadata 
+                    form={form} 
+                    setForm={setForm} 
+                    onBack={() => goToStep(1)} 
+                    onNext={async () => {
+                      if (!documentDescription && selectedFile) {
+                        await onGenerateDescription()
+                      }
+                      goToStep(3)
+                    }}
+                    isGenerating={isGeneratingDescription || genDesc.isPending}
+                  />
                 )}
 
                 {step === 3 && (

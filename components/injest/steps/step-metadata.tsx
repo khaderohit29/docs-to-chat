@@ -57,11 +57,13 @@ export function StepMetadata({
   setForm,
   onBack,
   onNext,
+  isGenerating = false,
 }: {
   form: InjestForm
   setForm: React.Dispatch<React.SetStateAction<InjestForm>>
   onBack: () => void
-  onNext: () => void
+  onNext: () => void | Promise<void>
+  isGenerating?: boolean
 }) {
   return (
     <Card className="w-full">
@@ -214,11 +216,18 @@ export function StepMetadata({
         </div>
 
         <div className="mt-8 flex gap-3">
-          <Button variant="outline" onClick={onBack} className="flex-1 bg-transparent">
+          <Button variant="outline" onClick={onBack} className="flex-1 bg-transparent" disabled={isGenerating}>
             Back
           </Button>
-          <Button onClick={onNext} className="flex-1">
-            Next
+          <Button onClick={onNext} className="flex-1" disabled={isGenerating}>
+            {isGenerating ? (
+              <>
+                <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-background border-t-transparent" />
+                Generating Description...
+              </>
+            ) : (
+              "Next"
+            )}
           </Button>
         </div>
       </CardContent>

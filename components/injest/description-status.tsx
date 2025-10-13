@@ -1,6 +1,9 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import ReactMarkdown from "react-markdown"
+import { useState } from "react"
 
 export function DescriptionStatus({
   fileType,
@@ -57,20 +60,51 @@ export function DescriptionStatus({
       )}
 
       {documentDescription && !isGenerating && (
-        <div className="space-y-3">
-          <p className="text-xs text-green-700 rounded bg-green-50 p-2">
-            <strong>✅ Description ready:</strong> Analysis will be used for enhanced anonymization.
-          </p>
-          <p className="text-xs text-muted-foreground">
-            <strong>Preview:</strong> {documentDescription.substring(0, 150)}...
-          </p>
-          <div className="flex gap-2">
-            <Button variant="outline" className="w-full bg-transparent" onClick={onAnonymize} disabled={isProcessing}>
-              {isProcessing ? "Anonymizing..." : "Anonymize Content"}
-            </Button>
-          </div>
-        </div>
+        <DescriptionDisplay
+          description={documentDescription}
+          onAnonymize={onAnonymize}
+          isProcessing={isProcessing}
+        />
       )}
+    </div>
+  )
+}
+
+function DescriptionDisplay({
+  description,
+  onAnonymize,
+  isProcessing,
+}: {
+  description: string
+  onAnonymize: () => void
+  isProcessing: boolean
+}) {
+  const [isExpanded, setIsExpanded] = useState(true)
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-green-700 rounded bg-green-50 px-2 py-1 inline-block">
+          <p>Description ready</p>
+        </p>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="h-6 px-2 text-xs"
+        >
+          {isExpanded ? "Hide" : "Show"}
+        </Button>
+      </div>
+
+      {isExpanded && (
+        <ScrollArea className="h-[300px] rounded-md border border-border bg-background p-4">
+          <div className="prose prose-sm max-w-none dark:prose-invert">
+            <ReactMarkdown>{description}</ReactMarkdown>
+          </div>
+        </ScrollArea>
+      )}
+
     </div>
   )
 }
