@@ -6,40 +6,10 @@ import Sidebar from "./Sidebar"
 import Header from "./Header"
 import ChatPane from "./ChatPane"
 import GhostIconButton from "./GhostIconButton"
-import ThemeToggle from "./ThemeToggle"
 import { INITIAL_CONVERSATIONS, INITIAL_TEMPLATES, INITIAL_FOLDERS } from "./mockData"
 
 export default function AIAssistantUI() {
-  const [theme, setTheme] = useState(() => {
-    const saved = typeof window !== "undefined" && localStorage.getItem("theme")
-    if (saved) return saved
-    if (typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
-      return "dark"
-    return "light"
-  })
 
-  useEffect(() => {
-    try {
-      if (theme === "dark") document.documentElement.classList.add("dark")
-      else document.documentElement.classList.remove("dark")
-      document.documentElement.setAttribute("data-theme", theme)
-      document.documentElement.style.colorScheme = theme
-      localStorage.setItem("theme", theme)
-    } catch {}
-  }, [theme])
-
-  useEffect(() => {
-    try {
-      const media = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)")
-      if (!media) return
-      const listener = (e) => {
-        const saved = localStorage.getItem("theme")
-        if (!saved) setTheme(e.matches ? "dark" : "light")
-      }
-      media.addEventListener("change", listener)
-      return () => media.removeEventListener("change", listener)
-    } catch {}
-  }, [])
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => {
@@ -147,12 +117,7 @@ export default function AIAssistantUI() {
     setSidebarOpen(false)
   }
 
-  function createFolder() {
-    const name = prompt("Folder name")
-    if (!name) return
-    if (folders.some((f) => f.name.toLowerCase() === name.toLowerCase())) return alert("Folder already exists.")
-    setFolders((prev) => [...prev, { id: Math.random().toString(36).slice(2), name }])
-  }
+
 
   function sendMessage(convId, content) {
     if (!content.trim()) return
@@ -261,7 +226,6 @@ export default function AIAssistantUI() {
           <GhostIconButton label="More">
             <MoreHorizontal className="h-4 w-4" />
           </GhostIconButton>
-          <ThemeToggle theme={theme} setTheme={setTheme} />
         </div>
       </div>
 
@@ -269,8 +233,7 @@ export default function AIAssistantUI() {
         <Sidebar
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
-          theme={theme}
-          setTheme={setTheme}
+       
           collapsed={collapsed}
           setCollapsed={setCollapsed}
           sidebarCollapsed={sidebarCollapsed}
@@ -278,15 +241,13 @@ export default function AIAssistantUI() {
           conversations={conversations}
           pinned={pinned}
           recent={recent}
-          folders={folders}
-          folderCounts={folderCounts}
+     
           selectedId={selectedId}
           onSelect={(id) => setSelectedId(id)}
           togglePin={togglePin}
           query={query}
           setQuery={setQuery}
           searchRef={searchRef}
-          createFolder={createFolder}
           createNewChat={createNewChat}
           templates={templates}
           setTemplates={setTemplates}

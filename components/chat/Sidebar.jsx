@@ -32,8 +32,7 @@ export default function Sidebar({
   conversations,
   pinned,
   recent,
-  folders,
-  folderCounts,
+
   selectedId,
   onSelect,
   togglePin,
@@ -48,7 +47,6 @@ export default function Sidebar({
   sidebarCollapsed = false,
   setSidebarCollapsed = () => {},
 }) {
-  const [showCreateFolderModal, setShowCreateFolderModal] = useState(false)
   const [showCreateTemplateModal, setShowCreateTemplateModal] = useState(false)
   const [editingTemplate, setEditingTemplate] = useState(null)
   const [showSearchModal, setShowSearchModal] = useState(false)

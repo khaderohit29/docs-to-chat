@@ -94,8 +94,16 @@ const ChatPane = forwardRef(function ChatPane(
         </div>
 
         {messages.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-300 p-6 text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-            No messages yet. Say hello to start.
+          <div className="flex flex-col items-center justify-center py-16">
+            <div className="mb-4 grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-zinc-800 dark:to-zinc-700">
+              <svg className="h-8 w-8 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+              </svg>
+            </div>
+            <h3 className="mb-2 text-lg font-medium text-zinc-900 dark:text-zinc-100">Start a conversation</h3>
+            <p className="text-center text-sm text-zinc-500 dark:text-zinc-400 max-w-md">
+              Say hello to begin chatting with your AI assistant. Ask questions, get help, or explore what's possible.
+            </p>
           </div>
         ) : (
           <>
