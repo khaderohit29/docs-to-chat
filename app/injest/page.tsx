@@ -223,7 +223,7 @@ export default function InjestPage() {
     <QueryClientProvider client={queryClient}>
       <main className="min-h-screen bg-background">
         <div className="mx-auto max-w-7xl p-6">
-          <Card className="grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden">
+          <Card className="grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden py-0">
             <InjestSidebar
               steps={steps}
               currentStep={step}
@@ -315,7 +315,6 @@ export default function InjestPage() {
                 )}
               </div>
 
-              <Separator className="my-6" />
               <ActivityLog entries={activity} />
             </div>
           </Card>

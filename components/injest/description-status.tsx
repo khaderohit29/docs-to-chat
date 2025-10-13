@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import ReactMarkdown from "react-markdown"
 import { useState } from "react"
+import { Eye, EyeOff } from "lucide-react"
 
 export function DescriptionStatus({
   fileType,
@@ -47,7 +48,7 @@ export function DescriptionStatus({
       )}
 
       {isGenerating && (
-        <div className="flex items-center gap-2 text-blue-600">
+        <div className="flex items-center gap-2 text-primary">
           <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
           <span className="text-sm">Analyzing document with AI...</span>
         </div>
@@ -85,21 +86,21 @@ function DescriptionDisplay({
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <p className="text-xs text-green-700 rounded bg-green-50 px-2 py-1 inline-block">
-          <p>Description ready</p>
+          Description ready
         </p>
         <Button
-          variant="ghost"
-          size="sm"
+          variant="outline"
+          size="default"
           onClick={() => setIsExpanded(!isExpanded)}
-          className="h-6 px-2 text-xs"
+          className="h-6 px-2 text-xs cursor-pointer"
         >
-          {isExpanded ? "Hide" : "Show"}
+          {isExpanded ? <div className="flex items-center gap-2"><EyeOff size={16} className="h-4 w-4" /> Hide</div> : <div className="flex items-center gap-2"><Eye size={16} className="h-4 w-4" /> Show</div>}
         </Button>
       </div>
 
       {isExpanded && (
         <ScrollArea className="h-[300px] rounded-md border border-border bg-background p-4">
-          <div className="prose prose-sm max-w-none dark:prose-invert">
+          <div className="prose prose-sm max-w-none dark:prose-invert text-sm">
             <ReactMarkdown>{description}</ReactMarkdown>
           </div>
         </ScrollArea>

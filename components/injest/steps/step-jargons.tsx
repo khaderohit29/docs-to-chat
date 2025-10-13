@@ -1,6 +1,7 @@
 "use client"
 
 import type React from "react"
+import { Plus, Trash, Trash2, X } from "lucide-react"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
@@ -36,8 +37,8 @@ export function StepJargons({
       <CardContent>
         <div className="space-y-4">
           {jargons.map((j) => (
-            <div key={j.id} className="rounded-md border border-border bg-card p-4">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div key={j.id} className="flex items-start gap-3 rounded-md border border-border bg-card p-4">
+              <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="grid gap-2">
                   <Label htmlFor={`jargon-${j.id}`}>Company Jargon</Label>
                   <Input
@@ -57,16 +58,18 @@ export function StepJargons({
                   />
                 </div>
               </div>
-              <div className="mt-3 flex justify-end">
-                <Button variant="outline" size="sm" onClick={() => removeJargon(j.id)} className="text-destructive">
-                  Remove
-                </Button>
-              </div>
+              <button
+                onClick={() => removeJargon(j.id)}
+                className="mt-8 text-muted-foreground transition-colors hover:text-destructive"
+                aria-label="Remove jargon"
+              >
+                <Trash2 size={20} className="h-5 w-5 text-destructive" />
+              </button>
             </div>
           ))}
 
           <Button variant="outline" onClick={addJargon} className="w-full border-dashed bg-transparent">
-            Add Jargon Term
+            <Plus size={20} className="h-5 w-5" /> Add Jargon Term
           </Button>
         </div>
 

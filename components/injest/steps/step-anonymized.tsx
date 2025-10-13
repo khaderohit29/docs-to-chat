@@ -4,7 +4,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import type { InjestForm, Jargon } from "@/components/injest/types"
+import ReactMarkdown from "react-markdown"
 
 export function StepAnonymized({
   anonymizedText,
@@ -37,44 +40,43 @@ export function StepAnonymized({
       <CardContent className="grid gap-6">
         <div className="grid gap-2">
           <Label htmlFor="anonymized-text">Anonymized Text</Label>
-          <Textarea
-            id="anonymized-text"
-            rows={10}
-            value={anonymizedText}
-            onChange={(e) => setAnonymizedText(e.target.value)}
-            placeholder="Enter or review anonymized text..."
-            className="min-h-[220px]"
-          />
+
+          <Tabs defaultValue="edit" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="edit">Edit</TabsTrigger>
+              <TabsTrigger value="preview">Preview</TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="edit" className="mt-2">
+              <Textarea
+                id="anonymized-text"
+                rows={10}
+                value={anonymizedText}
+                onChange={(e) => setAnonymizedText(e.target.value)}
+                placeholder="Enter or review anonymized text... (Supports Markdown)"
+                className="min-h-[300px] font-mono text-sm"
+              />
+            </TabsContent>
+            
+            <TabsContent value="preview" className="mt-2">
+              <ScrollArea className="h-[300px] rounded-md border border-border bg-background p-4">
+                {anonymizedText ? (
+                  <div className="prose prose-sm max-w-none dark:prose-invert text-sm">
+                    <ReactMarkdown>{anonymizedText}</ReactMarkdown>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No content to preview. Switch to Edit tab to add content.</p>
+                )}
+              </ScrollArea>
+            </TabsContent>
+          </Tabs>
+
           <div className="flex justify-between text-xs text-muted-foreground">
             <span>{anonymizedText.length} characters</span>
             <span>Words: {words}</span>
           </div>
         </div>
 
-        {!anonymizedText && (
-          <div className="rounded-md border border-dashed border-border p-6 text-center">
-            <p className="mt-2 text-sm text-muted-foreground">
-              {hasDescription
-                ? "Generate anonymized text from document description and jargons"
-                : "Please generate a document description first, then anonymize the content"}
-            </p>
-            <div className="mt-4 flex justify-center gap-2">
-              <Button variant="outline" onClick={onAnonymize} disabled={isProcessing || !hasDescription}>
-                {isProcessing ? "Anonymizing..." : "Anonymize Content"}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  setAnonymizedText(
-                    "Enter your content here to be anonymized. This text will be processed to replace personal details, company names, and jargon terms with generic alternatives.",
-                  )
-                }
-              >
-                Add Sample Text
-              </Button>
-            </div>
-          </div>
-        )}
 
         {!!anonymizedText && (
           <div className="space-y-4">
@@ -117,11 +119,6 @@ export function StepAnonymized({
               )}
             </div>
 
-            <div className="flex justify-center">
-              <Button onClick={onAnonymize} disabled={isProcessing} className="px-8">
-                {isProcessing ? "Processing…" : "Anonymize Content"}
-              </Button>
-            </div>
           </div>
         )}
 
