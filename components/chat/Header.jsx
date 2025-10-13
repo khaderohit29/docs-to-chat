@@ -8,9 +8,9 @@ export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
 
   const chatbots = [
-    { name: "GPT-5", icon: "" },
-    { name: "Claude Sonnet 4", icon: "" },
     { name: "Gemini", icon: "" },
+    { name: "Claude Sonnet 4", icon: "" },
+    { name: "GPT-5", icon: "" },
     { name: "Assistant", icon: <Asterisk className="h-4 w-4" /> },
   ]
 
@@ -29,7 +29,7 @@ export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen
       <div className="hidden md:flex relative">
         <button
           onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-          className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold tracking-tight hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800"
+          className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-2 text-sm tracking-tight hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800"
         >
           {typeof chatbots.find((bot) => bot.name === selectedBot)?.icon === "string" ? (
             <span className="text-sm">{chatbots.find((bot) => bot.name === selectedBot)?.icon}</span>
