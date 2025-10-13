@@ -119,11 +119,12 @@ export default function AIAssistantUI() {
 
 
 
-  function sendMessage(convId, content) {
+  function sendMessage(convId, content, aiResponse, searchResults) {
     if (!content.trim()) return
     const now = new Date().toISOString()
     const userMsg = { id: Math.random().toString(36).slice(2), role: "user", content, createdAt: now }
 
+    // Add user message
     setConversations((prev) =>
       prev.map((c) => {
         if (c.id !== convId) return c
@@ -138,24 +139,19 @@ export default function AIAssistantUI() {
       }),
     )
 
-    setIsThinking(true)
-    setThinkingConvId(convId)
-
-    const currentConvId = convId
-    setTimeout(() => {
-      // Always clear thinking state and generate response for this specific conversation
-      setIsThinking(false)
-      setThinkingConvId(null)
+    // If we have an AI response, add it immediately
+    if (aiResponse) {
+      const asstMsg = {
+        id: Math.random().toString(36).slice(2),
+        role: "assistant",
+        content: aiResponse,
+        createdAt: new Date().toISOString(),
+        searchResults: searchResults || [],
+      }
+      
       setConversations((prev) =>
         prev.map((c) => {
-          if (c.id !== currentConvId) return c
-          const ack = `Got it — I'll help with that.`
-          const asstMsg = {
-            id: Math.random().toString(36).slice(2),
-            role: "assistant",
-            content: ack,
-            createdAt: new Date().toISOString(),
-          }
+          if (c.id !== convId) return c
           const msgs = [...(c.messages || []), asstMsg]
           return {
             ...c,
@@ -166,7 +162,7 @@ export default function AIAssistantUI() {
           }
         }),
       )
-    }, 2000)
+    }
   }
 
   function editMessage(convId, messageId, newContent) {
@@ -259,11 +255,14 @@ export default function AIAssistantUI() {
           <ChatPane
             ref={composerRef}
             conversation={selected}
-            onSend={(content) => selected && sendMessage(selected.id, content)}
+            onSend={(content, aiResponse, searchResults) => selected && sendMessage(selected.id, content, aiResponse, searchResults)}
             onEditMessage={(messageId, newContent) => selected && editMessage(selected.id, messageId, newContent)}
             onResendMessage={(messageId) => selected && resendMessage(selected.id, messageId)}
             isThinking={isThinking && thinkingConvId === selected?.id}
             onPauseThinking={pauseThinking}
+            setIsThinking={setIsThinking}
+            setThinkingConvId={setThinkingConvId}
+            conversationId={selected?.id}
           />
         </main>
       </div>

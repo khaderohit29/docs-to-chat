@@ -5,6 +5,7 @@ import { Pencil, RefreshCw, Check, X, Square } from "lucide-react"
 import Message from "./Message"
 import Composer from "./Composer"
 import { cls, timeAgo } from "./utils"
+import { useSearchDocuments } from "../../app/chat/hooks"
 
 function ThinkingMessage({ onPause }) {
   return (
@@ -28,13 +29,15 @@ function ThinkingMessage({ onPause }) {
 }
 
 const ChatPane = forwardRef(function ChatPane(
-  { conversation, onSend, onEditMessage, onResendMessage, isThinking, onPauseThinking },
+  { conversation, onSend, onEditMessage, onResendMessage, isThinking, onPauseThinking, setIsThinking, setThinkingConvId, conversationId },
   ref,
 ) {
   const [editingId, setEditingId] = useState(null)
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
   const composerRef = useRef(null)
+  
+  const searchDocuments = useSearchDocuments()
 
   useImperativeHandle(
     ref,
@@ -128,7 +131,7 @@ const ChatPane = forwardRef(function ChatPane(
                     </div>
                   </div>
                 ) : (
-                  <Message role={m.role}>
+                  <Message role={m.role} searchResults={m.searchResults}>
                     <div className="whitespace-pre-wrap">{m.content}</div>
                     {m.role === "user" && (
                       <div className="mt-1 flex gap-2 text-[11px] text-zinc-500">
@@ -157,8 +160,30 @@ const ChatPane = forwardRef(function ChatPane(
         onSend={async (text) => {
           if (!text.trim()) return
           setBusy(true)
-          await onSend?.(text)
-          setBusy(false)
+          setIsThinking(true)
+          setThinkingConvId(conversationId)
+          
+          try {
+            // Search documents and get AI response
+            const result = await searchDocuments.mutateAsync({
+              query: text,
+              limit: 10
+            })
+            
+            // Pass the AI response and search results to the parent
+            await onSend?.(
+              text, 
+              result.ai_response || "I couldn't find relevant information for your query.",
+              result.results || []
+            )
+          } catch (error) {
+            console.error('Search error:', error)
+            await onSend?.(text, "Sorry, I encountered an error while searching. Please try again.", [])
+          } finally {
+            setBusy(false)
+            setIsThinking(false)
+            setThinkingConvId(null)
+          }
         }}
         busy={busy}
       />

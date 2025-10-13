@@ -1,9 +1,14 @@
 import React from "react";
-import { Star } from "lucide-react";
+import { Star, FileText } from "lucide-react";
 import { cls, timeAgo } from "./utils";
 
 export default function ConversationRow({ data, active, onSelect, onTogglePin, showMeta }) {
   const count = Array.isArray(data.messages) ? data.messages.length : data.messageCount;
+  
+  // Check if conversation has search results
+  const hasSearchResults = Array.isArray(data.messages) && 
+    data.messages.some(m => m.role === 'assistant' && m.searchResults && m.searchResults.length > 0);
+  
   return (
     <div className="group relative">
       <button
@@ -19,6 +24,9 @@ export default function ConversationRow({ data, active, onSelect, onTogglePin, s
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate text-sm font-medium tracking-tight">{data.title}</span>
+            {hasSearchResults && (
+              <FileText className="h-3 w-3 shrink-0 text-blue-500 dark:text-blue-400" title="Has document sources" />
+            )}
             <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">
               {timeAgo(data.updatedAt)}
             </span>
