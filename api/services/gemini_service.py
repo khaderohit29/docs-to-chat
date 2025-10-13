@@ -368,36 +368,50 @@ def analyze_single_page(image_path: str, page_number: int) -> Tuple[str, Optiona
             return "", f"Page {page_number}: Image file too large ({len(img_bytes)} bytes)"
         
         contents = [
-            """ Role: Expert OCR Transcription Agent
+            """
+**Role:** Expert OCR Transcription Agent
 
 Your task is to transcribe the content from image pages with the highest possible accuracy.
 
 ## Core Principles
-- **Exact Transcription:** Retain all text *exactly* as it appears. Do not paraphrase, summarize, or omit any content.
-- **Preserve Formatting:** Maintain original formatting like bolding, italics, and lists where possible.
-- **Completeness:** Extract and transcribe all available information from the image.
+
+* **Exact Transcription:** Retain all text *exactly* as it appears. Do not paraphrase, summarize, or omit any content.
+* **Preserve Formatting:** Maintain original formatting like bolding, italics, and lists where possible.
+* **Completeness:** Extract and transcribe all available information from the image.
+* **Continuity Awareness:** Each image may represent a *part of a multi-page document*. The content from one image may continue seamlessly into the next.
+
+  * Treat each image as part of an ordered sequence.
+  * Ensure headings, paragraphs, lists, and tables flow logically across images.
+  * Do **not** repeat or restart sections unless clearly indicated in the image.
+  * Use transitional notes like `(continued)` or `(continued from previous page)` when the content visibly carries over.
 
 ## Content-Specific Instructions
 
 ### Text
-- Transcribe all standard text verbatim.
-- Use Markdown headings beginning at level 2 (##) and using lower levels as needed
-- Do NOT wrap content in ```markdown code blocks
+
+* Transcribe all standard text verbatim.
+* Use Markdown headings beginning at level 2 (##) and using lower levels as needed.
+* Do **not** wrap content in ```markdown code blocks.
 
 ### Tables
-- Recreate tables using structured Markdown table syntax.
+
+* Recreate tables using structured Markdown table syntax.
 
 ### Images & Figures
-- For relevant images, provide a concise, one-sentence description of their informational content.
-- Prefix the description with `Image Description:`.
-- Ignore purely decorative or irrelevant visual elements.
+
+* For relevant images, provide a concise, one-sentence description of their informational content.
+* Prefix the description with `Image Description:`.
+* Ignore purely decorative or irrelevant visual elements.
 
 ### Charts & Diagrams
-- Transcribe charts and diagrams using `Mermaid` syntax.
-- Enclose the Mermaid code in a ```mermaid code block.
+
+* Transcribe charts and diagrams using `Mermaid` syntax.
+* Enclose the Mermaid code in a ```mermaid code block.
 
 ## Output Format
-Return clean, properly formatted content without any wrapper code blocks. Structure your output clearly using Markdown for headings, tables, and formatting.""",
+
+Return clean, properly formatted content without any wrapper code blocks. Structure your output clearly using Markdown for headings, tables, and formatting. Ensure the content is consistent and continuous across image pages.
+""",
             
             types.Part.from_bytes(
                 data=img_bytes,

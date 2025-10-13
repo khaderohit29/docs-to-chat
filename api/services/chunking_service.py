@@ -1,5 +1,5 @@
 """
-Chunking service using Docling's hybrid chunking approach
+Chunking service using Docling's hierarchical chunking approach
 """
 import logging
 from typing import List, Dict, Any
@@ -7,7 +7,8 @@ import tempfile
 import os
 from pathlib import Path
 from docling.document_converter import DocumentConverter
-from docling.chunking import HybridChunker, HierarchicalChunker
+from docling.chunking import HierarchicalChunker
+from api.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -21,28 +22,26 @@ class ChunkingService:
         
         Args:
             use_overlap: If True, use HierarchicalChunker with overlap.
-                        If False, use HybridChunker (default, faster)
+                        If False, use HierarchicalChunker without overlap (simpler, better for large chunks)
         """
-        # Use very large chunks - embedding models can handle more context
-        # BGE models work well with longer texts (up to 512 tokens, but we use instruction prefix)
+        # Use MUCH larger chunks - the issue is that HybridChunker over-splits
+        # HierarchicalChunker respects document structure better for large chunks
         MAX_CHUNK_TOKENS = 8000  # Very large chunks - about 2-3 pages
         
-        if use_overlap:
-            # HierarchicalChunker with overlap for better continuity
-            self.chunker = HierarchicalChunker(
-                tokenizer="bert-base-uncased",
-                max_tokens=MAX_CHUNK_TOKENS,
-                include_metadata=True,
-                overlap=200  # 200 token overlap between chunks
-            )
-            logger.info(f"HierarchicalChunker initialized with max_tokens={MAX_CHUNK_TOKENS}, overlap=200")
-        else:
-            # HybridChunker (faster, no overlap)
-            self.chunker = HybridChunker(
-                tokenizer="bert-base-uncased",
-                max_tokens=MAX_CHUNK_TOKENS
-            )
-            logger.info(f"HybridChunker initialized with max_tokens={MAX_CHUNK_TOKENS} (no overlap)")
+        logger.info(f"Initializing HierarchicalChunker with max_tokens={MAX_CHUNK_TOKENS}")
+        
+        # Always use HierarchicalChunker (better for large chunks)
+        # HybridChunker applies tokenization refinements that can over-split
+        self.chunker = HierarchicalChunker(
+            tokenizer=settings.EMBEDDING_MODEL,  # Use BGE model
+            max_tokens=MAX_CHUNK_TOKENS,
+            include_metadata=True,
+            merge_peers=True,  # Merge peer sections together
+            overlap=200 if use_overlap else 0
+        )
+        
+        overlap_msg = f", overlap=200" if use_overlap else " (no overlap)"
+        logger.info(f"HierarchicalChunker initialized with {settings.EMBEDDING_MODEL}, max_tokens={MAX_CHUNK_TOKENS}{overlap_msg}")
         
         self.converter = DocumentConverter()
         self.use_overlap = use_overlap
@@ -127,6 +126,7 @@ class ChunkingService:
             List of chunk dictionaries
         """
         # Simple chunking strategy: split by paragraphs and group by token count
+        # BGE models can handle longer contexts, so we use a larger token count
         MAX_TOKENS = 8000  # Match the HybridChunker setting
         
         paragraphs = text.split('\n\n')
@@ -214,16 +214,7 @@ class ChunkingService:
             logger.error(f"Error chunking document from file: {e}", exc_info=True)
             return []
     
-    def get_optimal_chunk_size(self) -> int:
-        """
-        Get the optimal chunk size for the chunker
-        
-        Returns:
-            Optimal chunk size in tokens
-        """
-        # HybridChunker uses token-based chunking with default max_tokens
-        # Default is usually around 512 tokens
-        return 512
+
 
 
 # Global instance
