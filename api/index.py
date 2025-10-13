@@ -16,7 +16,7 @@ from .models import (
     DocumentSearchResponse
 )
 from .services.document_service import DocumentService
-from .services.gemini_service import anonymize_content
+from .services.gemini_service import anonymize_content, generate_rag_response
 from .database import get_db_pool, close_db_pool
 from .services.document_store_service import document_store_service
 
@@ -311,7 +311,7 @@ async def submit_document(request: DocumentSubmitRequest) -> DocumentSubmitRespo
 @app.post("/search-documents", response_model=DocumentSearchResponse)
 async def search_documents(request: DocumentSearchRequest) -> DocumentSearchResponse:
     """
-    Search documents using vector similarity search.
+    Search documents using vector similarity search with RAG-based AI response.
     
     Args:
         request: Search request with query text and optional filters
@@ -333,11 +333,43 @@ async def search_documents(request: DocumentSearchRequest) -> DocumentSearchResp
         # Search documents
         results = await document_store_service.search_documents(request, db_pool)
         
+        # Generate AI response from matching chunks
+        ai_response = None
+        ai_error = None
+        
+        if results:
+            # Prepare chunks for RAG
+            chunks_for_rag = []
+            for doc_result in results:
+                if doc_result.matching_chunks:
+                    for chunk in doc_result.matching_chunks:
+                        chunks_for_rag.append({
+                            'file_name': doc_result.file_name,
+                            'enriched_text': chunk.enriched_text,
+                            'chunk_text': chunk.chunk_text,
+                            'similarity_score': chunk.similarity_score or 0
+                        })
+            
+            # Generate RAG response using Gemini
+            if chunks_for_rag:
+                logger.info(f"Generating RAG response from {len(chunks_for_rag)} chunks")
+                ai_response, ai_error = generate_rag_response(
+                    query=request.query,
+                    chunks=chunks_for_rag,
+                    max_chunks=5
+                )
+                
+                if ai_error:
+                    logger.warning(f"RAG generation error: {ai_error}")
+        
+        errors = [ai_error] if ai_error else []
+        
         return DocumentSearchResponse(
             success=True,
             results=results,
             total=len(results),
-            errors=[]
+            ai_response=ai_response,
+            errors=errors
         )
         
     except Exception as e:

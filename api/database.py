@@ -23,7 +23,10 @@ async def get_db_pool() -> AsyncConnectionPool:
                 conninfo=settings.DATABASE_URL,
                 min_size=2,
                 max_size=10,
-                timeout=30,
+                timeout=30,  # Timeout for acquiring connection from pool
+                max_idle=300,  # Close idle connections after 5 minutes
+                max_lifetime=3600,  # Recycle connections after 1 hour
+                reconnect_timeout=60,  # Timeout for reconnection attempts
                 open=False  # Don't open in constructor
             )
             await _pool.open()  # Open explicitly

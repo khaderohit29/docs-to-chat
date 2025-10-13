@@ -99,7 +99,7 @@ class DocumentSearchRequest(BaseModel):
     limit: int = Field(default=10, ge=1, le=100)
     client_categories: Optional[List[str]] = None
     study_types: Optional[List[str]] = None
-    year_of_study: Optional[str] = None
+    year_of_study: Optional[str | int] = None  # Accept both string and int
 
 
 class DocumentChunk(BaseModel):
@@ -133,6 +133,7 @@ class DocumentSearchResponse(BaseModel):
     success: bool
     results: List[DocumentSearchResult]
     total: int
+    ai_response: Optional[str] = None  # AI-generated answer based on search results
     errors: List[str] = Field(default_factory=list)
 
 

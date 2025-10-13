@@ -1,11 +1,14 @@
 import os
 import json
-from typing import Optional, List, Tuple
+import logging
+from typing import Optional, List, Tuple, Dict, Any
 from google import genai
 from google.genai import types
 
 from ..config import settings
 from ..models import Metadata, JargonReplacement
+
+logger = logging.getLogger(__name__)
 
 
 def ensure_gemini_client():
@@ -606,4 +609,94 @@ Write a clear, business-focused summary that captures the document's complete es
     except Exception as e:
         print(f"❌ Error generating document description: {e}")
         return "", f"Document description error: {str(e)}"
+
+
+def generate_rag_response(query: str, chunks: List[Dict[str, Any]], max_chunks: int = 5) -> Tuple[str, Optional[str]]:
+    """
+    Generate a RAG (Retrieval-Augmented Generation) response using Gemini.
+    
+    Args:
+        query: User's search query
+        chunks: List of relevant document chunks with metadata
+        max_chunks: Maximum number of chunks to include in context
+        
+    Returns:
+        Tuple of (generated_response, error_message)
+    """
+    if not chunks:
+        return "No relevant documents found to answer your query.", None
+    
+    try:
+        client = ensure_gemini_client()
+    except Exception as e:
+        return "", str(e)
+    
+    try:
+        # Prepare context from top chunks
+        context_parts = []
+        for i, chunk in enumerate(chunks[:max_chunks]):
+            doc_name = chunk.get('file_name', 'Unknown Document')
+            chunk_text = chunk.get('enriched_text', chunk.get('chunk_text', ''))
+            similarity = chunk.get('similarity_score', 0)
+            
+            context_parts.append(
+                f"[Document {i+1}: {doc_name} (Relevance: {similarity:.2%})]\n{chunk_text}\n"
+            )
+        
+        context = "\n---\n".join(context_parts)
+        
+        prompt = f"""You are an expert research assistant. Answer the user's query based on the provided document excerpts.
+
+**User Query:**
+{query}
+
+**Relevant Document Excerpts:**
+{context}
+
+**Instructions:**
+1. Provide a clear, comprehensive answer based on the document excerpts above
+2. Cite specific documents when referencing information (e.g., "According to Document 1...")
+3. If the documents don't fully answer the query, acknowledge what information is missing
+4. Be concise but informative
+5. Maintain professional tone
+6. If multiple documents provide conflicting information, acknowledge this
+
+**Answer:**"""
+
+        logger.info(f"Generating RAG response for query: {query[:100]}...")
+        
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.2,  # Low temperature for factual responses
+                max_output_tokens=2048,
+            )
+        )
+        
+        if response and response.text:
+            answer = response.text.strip()
+            logger.info(f"RAG response generated ({len(answer)} characters)")
+            return answer, None
+        
+        # Fallback to candidates approach
+        if hasattr(response, 'candidates') and response.candidates:
+            candidate = response.candidates[0]
+            if hasattr(candidate, 'content') and candidate.content:
+                if hasattr(candidate.content, 'parts') and candidate.content.parts:
+                    text_parts = []
+                    for part in candidate.content.parts:
+                        if hasattr(part, 'text') and part.text:
+                            text_parts.append(part.text.strip())
+                    
+                    if text_parts:
+                        answer = " ".join(text_parts).strip()
+                        logger.info(f"RAG response generated from candidates ({len(answer)} characters)")
+                        return answer, None
+        
+        return "", "No valid response received from Gemini for RAG query"
+        
+    except Exception as e:
+        logger.error(f"Error generating RAG response: {e}")
+        return "", f"RAG generation error: {str(e)}"
 
