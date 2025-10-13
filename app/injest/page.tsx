@@ -82,7 +82,17 @@ export default function InjestPage() {
     else setProcessingMethod("unknown")
   }
 
-  const handleFileChange = async (file: File) => {
+  const handleFileChange = async (file: File | null) => {
+    // Handle file removal
+    if (!file) {
+      setSelectedFile(null)
+      setFileType("")
+      setProcessingMethod("")
+      setUploadProgress(0)
+      pushActivity("info", "File removed")
+      return
+    }
+
     setSelectedFile(file)
     detectFileType(file)
 
