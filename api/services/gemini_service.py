@@ -258,10 +258,8 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
                     original_jargon = jargon.jargon.strip()
                     replacement = jargon.replacement.strip()
                     
-                    # Count occurrences before replacement
                     count_before = processed_content.count(original_jargon)
                     
-                    # Perform case-insensitive replacement
                     import re
                     pattern = re.compile(re.escape(original_jargon), re.IGNORECASE)
                     processed_content = pattern.sub(replacement, processed_content)

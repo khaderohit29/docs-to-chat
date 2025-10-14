@@ -3,7 +3,6 @@
 import React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Card } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import { InjestSidebar } from "@/components/injest/sidebar"
 import { StepUpload } from "@/components/injest/steps/step-upload"
@@ -12,7 +11,6 @@ import { StepJargons } from "@/components/injest/steps/step-jargons"
 import { StepAnonymized } from "@/components/injest/steps/step-anonymized"
 import { DescriptionStatus } from "@/components/injest/description-status"
 import { ActivityLog } from "@/components/injest/activity-log"
-import { ProgressIndicator } from "@/components/injest/progress-indicator"
 import {
   useGenerateDescription,
   useAnonymize,
@@ -83,7 +81,6 @@ export default function InjestPage() {
   }
 
   const handleFileChange = async (file: File | null) => {
-    // Handle file removal
     if (!file) {
       setSelectedFile(null)
       setFileType("")
@@ -248,9 +245,9 @@ export default function InjestPage() {
               }}
             />
             <div className="p-4 md:p-6">
-              <div className="mb-6">
+              {/* <div className="mb-6">
                 <ProgressIndicator step={step} total={steps.length} />
-              </div>
+              </div> */}
 
               {/* Status + Description helper for steps 2-4 */}
               {step > 1 && (
