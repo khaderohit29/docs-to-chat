@@ -1,5 +1,5 @@
 """
-Chunking service using Docling's hierarchical chunking approach
+Chunking service using Docling's hybrid chunking approach
 """
 import logging
 from typing import List, Dict, Any
@@ -7,7 +7,9 @@ import tempfile
 import os
 from pathlib import Path
 from docling.document_converter import DocumentConverter
-from docling.chunking import HierarchicalChunker
+from docling.chunking import HybridChunker
+from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
+from transformers import AutoTokenizer
 from api.config import settings
 
 logger = logging.getLogger(__name__)
@@ -16,35 +18,41 @@ logger = logging.getLogger(__name__)
 class ChunkingService:
     """Service for chunking documents using Docling's hybrid chunking"""
     
-    def __init__(self, use_overlap: bool = False):
+    def __init__(self):
         """
-        Initialize chunking service
-        
-        Args:
-            use_overlap: If True, use HierarchicalChunker with overlap.
-                        If False, use HierarchicalChunker without overlap (simpler, better for large chunks)
+        Initialize chunking service with HybridChunker and HuggingFace tokenizer
         """
-        # Use MUCH larger chunks - the issue is that HybridChunker over-splits
-        # HierarchicalChunker respects document structure better for large chunks
-        MAX_CHUNK_TOKENS = 8000  # Very large chunks - about 2-3 pages
+        # Configure the embedding model and max tokens
+        # BGE models can handle longer contexts
+        EMBED_MODEL_ID = settings.EMBEDDING_MODEL  # e.g., "BAAI/bge-small-en-v1.5"
+        MAX_CHUNK_TOKENS = 2048  # Optimal token size for embedding models
         
-        logger.info(f"Initializing HierarchicalChunker with max_tokens={MAX_CHUNK_TOKENS}")
+        logger.info(f"Initializing HybridChunker with model={EMBED_MODEL_ID}, max_tokens={MAX_CHUNK_TOKENS}")
         
-        # Always use HierarchicalChunker (better for large chunks)
-        # HybridChunker applies tokenization refinements that can over-split
-        self.chunker = HierarchicalChunker(
-            tokenizer=settings.EMBEDDING_MODEL,  # Use BGE model
-            max_tokens=MAX_CHUNK_TOKENS,
-            include_metadata=True,
-            merge_peers=True,  # Merge peer sections together
-            overlap=200 if use_overlap else 0
-        )
-        
-        overlap_msg = f", overlap=200" if use_overlap else " (no overlap)"
-        logger.info(f"HierarchicalChunker initialized with {settings.EMBEDDING_MODEL}, max_tokens={MAX_CHUNK_TOKENS}{overlap_msg}")
+        try:
+            # Set up HuggingFace tokenizer wrapper
+            hf_tokenizer = AutoTokenizer.from_pretrained(EMBED_MODEL_ID)
+            self.tokenizer = HuggingFaceTokenizer(
+                tokenizer=hf_tokenizer,
+                max_tokens=MAX_CHUNK_TOKENS,
+            )
+            
+            # Initialize HybridChunker with the tokenizer
+            self.chunker = HybridChunker(
+                tokenizer=self.tokenizer,
+                merge_peers=True,  # Merge small peer sections together
+            )
+            
+            logger.info(f"HybridChunker initialized successfully with merge_peers=True")
+            
+        except Exception as e:
+            logger.error(f"Error initializing tokenizer/chunker: {e}", exc_info=True)
+            # Fallback to default configuration
+            self.tokenizer = None
+            self.chunker = HybridChunker(merge_peers=True)
+            logger.warning("Using default HybridChunker configuration")
         
         self.converter = DocumentConverter()
-        self.use_overlap = use_overlap
     
     def chunk_text(
         self, 
@@ -59,7 +67,7 @@ class ChunkingService:
             metadata: Optional metadata to include with each chunk
             
         Returns:
-            List of chunk dictionaries with text and enriched_text
+            List of chunk dictionaries with text and contextualized text
         """
         try:
             if not text or not text.strip():
@@ -76,24 +84,35 @@ class ChunkingService:
                 result = self.converter.convert(source=tmp_file_path)
                 doc = result.document
                 
-                # Apply hybrid chunking
+                # Apply hybrid chunking - this merges small chunks automatically
                 chunk_iter = self.chunker.chunk(dl_doc=doc)
+                chunks_list = list(chunk_iter)
                 
                 chunks = []
-                for i, chunk in enumerate(chunk_iter):
+                for i, chunk in enumerate(chunks_list):
+                    # Get the original chunk text
+                    chunk_text = chunk.text
+                    
                     # Get context-enriched text using contextualize
-                    enriched_text = self.chunker.contextualize(chunk=chunk)
+                    # This adds hierarchical context from parent sections
+                    contextualized_text = self.chunker.contextualize(chunk=chunk)
+                    
+                    # Count tokens if tokenizer is available
+                    if self.tokenizer:
+                        text_tokens = self.tokenizer.count_tokens(chunk_text)
+                        context_tokens = self.tokenizer.count_tokens(contextualized_text)
+                        logger.debug(f"Chunk {i}: text={text_tokens} tokens, contextualized={context_tokens} tokens")
                     
                     chunk_data = {
                         "chunk_index": i,
-                        "text": chunk.text,
-                        "enriched_text": enriched_text,  # Context-enriched version
+                        "text": chunk_text,  # Original chunk text
+                        "enriched_text": contextualized_text,  # Contextualized version for embedding/storage
                         "metadata": metadata or {}
                     }
                     
                     chunks.append(chunk_data)
                 
-                logger.info(f"Created {len(chunks)} enriched chunks from text")
+                logger.info(f"Created {len(chunks)} contextualized chunks from text (merge_peers=True applied)")
                 return chunks
                 
             finally:
@@ -126,8 +145,7 @@ class ChunkingService:
             List of chunk dictionaries
         """
         # Simple chunking strategy: split by paragraphs and group by token count
-        # BGE models can handle longer contexts, so we use a larger token count
-        MAX_TOKENS = 8000  # Match the HybridChunker setting
+        MAX_TOKENS = 1024  # Match the HybridChunker setting
         
         paragraphs = text.split('\n\n')
         chunks = []
@@ -147,7 +165,7 @@ class ChunkingService:
                 chunks.append({
                     "chunk_index": len(chunks),
                     "text": chunk_text,
-                    "enriched_text": chunk_text,
+                    "enriched_text": chunk_text,  # No contextualization in fallback
                     "metadata": metadata or {}
                 })
                 current_chunk = [para]
@@ -162,11 +180,11 @@ class ChunkingService:
             chunks.append({
                 "chunk_index": len(chunks),
                 "text": chunk_text,
-                "enriched_text": chunk_text,
+                "enriched_text": chunk_text,  # No contextualization in fallback
                 "metadata": metadata or {}
             })
         
-        logger.info(f"Created {len(chunks)} simple chunks from text")
+        logger.info(f"Created {len(chunks)} simple chunks from text (fallback mode)")
         return chunks
     
     def chunk_document_from_file(
@@ -175,39 +193,49 @@ class ChunkingService:
         metadata: Dict[str, Any] = None
     ) -> List[Dict[str, Any]]:
         """
-        Chunk a document file using Docling's hybrid chunking
+        Chunk a document file using Docling's hybrid chunking with contextualization
         
         Args:
             file_path: Path to document file
             metadata: Optional metadata to include with each chunk
             
         Returns:
-            List of chunk dictionaries with text and metadata
+            List of chunk dictionaries with text and contextualized text
         """
         try:
             # Convert document using Docling
-            converter = DocumentConverter()
-            result = converter.convert(source=file_path)
+            result = self.converter.convert(source=file_path)
             doc = result.document
             
-            # Perform hybrid chunking
+            # Perform hybrid chunking with automatic merging of small chunks
             chunk_iter = self.chunker.chunk(dl_doc=doc)
+            chunks_list = list(chunk_iter)
             
             chunks = []
-            for i, chunk in enumerate(chunk_iter):
-                # Get context-enriched text
-                enriched_text = self.chunker.contextualize(chunk=chunk)
+            for i, chunk in enumerate(chunks_list):
+                # Get the original chunk text
+                chunk_text = chunk.text
+                
+                # Get context-enriched text using contextualize
+                # This adds hierarchical context from parent sections
+                contextualized_text = self.chunker.contextualize(chunk=chunk)
+                
+                # Count tokens if tokenizer is available
+                if self.tokenizer:
+                    text_tokens = self.tokenizer.count_tokens(chunk_text)
+                    context_tokens = self.tokenizer.count_tokens(contextualized_text)
+                    logger.debug(f"Chunk {i}: text={text_tokens} tokens, contextualized={context_tokens} tokens")
                 
                 chunk_data = {
                     "chunk_index": i,
-                    "text": chunk.text,
-                    "enriched_text": enriched_text,
+                    "text": chunk_text,  # Original chunk text
+                    "enriched_text": contextualized_text,  # Contextualized version for embedding/storage
                     "metadata": metadata or {}
                 }
                 
                 chunks.append(chunk_data)
             
-            logger.info(f"Created {len(chunks)} chunks from file: {file_path}")
+            logger.info(f"Created {len(chunks)} contextualized chunks from file: {file_path}")
             return chunks
             
         except Exception as e:
