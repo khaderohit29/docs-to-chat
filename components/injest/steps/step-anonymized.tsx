@@ -61,7 +61,7 @@ export function StepAnonymized({
             <TabsContent value="preview" className="mt-2">
               <ScrollArea className="h-[300px] rounded-md border border-border bg-background p-4">
                 {anonymizedText ? (
-                  <div className="prose prose-sm max-w-none dark:prose-invert ">
+                  <div className="prose prose-sm max-w-none dark:prose-invert text-sm">
                     <Streamdown>{anonymizedText}</Streamdown>
                   </div>
                 ) : (

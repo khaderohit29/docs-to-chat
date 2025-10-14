@@ -54,6 +54,76 @@ class ChunkingService:
         
         self.converter = DocumentConverter()
     
+    def _merge_small_chunks(
+        self, 
+        chunks_list: List[Any], 
+        min_tokens: int = 50
+    ) -> List[Dict[str, Any]]:
+        """
+        Merge chunks with less than min_tokens with the previous chunk
+        
+        Args:
+            chunks_list: List of chunk objects from Docling
+            min_tokens: Minimum number of tokens for a chunk (default: 50)
+            
+        Returns:
+            List of merged chunk dictionaries
+        """
+        if not chunks_list:
+            return []
+        
+        merged_chunks = []
+        accumulated_text = ""
+        accumulated_enriched = ""
+        
+        for i, chunk in enumerate(chunks_list):
+            chunk_text = chunk.text
+            contextualized_text = self.chunker.contextualize(chunk=chunk)
+            
+            # Count tokens for the current chunk
+            if self.tokenizer:
+                text_tokens = self.tokenizer.count_tokens(chunk_text)
+                logger.debug(f"Chunk {i}: {text_tokens} tokens")
+            else:
+                # Fallback: rough estimate (1 token ≈ 4 characters)
+                text_tokens = len(chunk_text) // 4
+            
+            # If this is the first chunk or accumulated is empty, start accumulating
+            if not accumulated_text:
+                accumulated_text = chunk_text
+                accumulated_enriched = contextualized_text
+                current_tokens = text_tokens
+            # If current chunk is too small, merge with accumulated
+            elif text_tokens < min_tokens:
+                logger.debug(f"Merging small chunk {i} ({text_tokens} tokens) with previous")
+                accumulated_text += "\n\n" + chunk_text
+                accumulated_enriched += "\n\n" + contextualized_text
+                current_tokens += text_tokens
+            # If accumulated is ready and current chunk is large enough
+            else:
+                # Save the accumulated chunk
+                merged_chunks.append({
+                    "chunk_index": len(merged_chunks),
+                    "text": accumulated_text,
+                    "enriched_text": accumulated_enriched,
+                })
+                
+                # Start new accumulation with current chunk
+                accumulated_text = chunk_text
+                accumulated_enriched = contextualized_text
+                current_tokens = text_tokens
+        
+        # Don't forget the last accumulated chunk
+        if accumulated_text:
+            merged_chunks.append({
+                "chunk_index": len(merged_chunks),
+                "text": accumulated_text,
+                "enriched_text": accumulated_enriched,
+            })
+        
+        logger.info(f"Merged {len(chunks_list)} chunks into {len(merged_chunks)} chunks (min_tokens={min_tokens})")
+        return merged_chunks
+    
     def chunk_text(
         self, 
         text: str, 
@@ -88,31 +158,14 @@ class ChunkingService:
                 chunk_iter = self.chunker.chunk(dl_doc=doc)
                 chunks_list = list(chunk_iter)
                 
-                chunks = []
-                for i, chunk in enumerate(chunks_list):
-                    # Get the original chunk text
-                    chunk_text = chunk.text
-                    
-                    # Get context-enriched text using contextualize
-                    # This adds hierarchical context from parent sections
-                    contextualized_text = self.chunker.contextualize(chunk=chunk)
-                    
-                    # Count tokens if tokenizer is available
-                    if self.tokenizer:
-                        text_tokens = self.tokenizer.count_tokens(chunk_text)
-                        context_tokens = self.tokenizer.count_tokens(contextualized_text)
-                        logger.debug(f"Chunk {i}: text={text_tokens} tokens, contextualized={context_tokens} tokens")
-                    
-                    chunk_data = {
-                        "chunk_index": i,
-                        "text": chunk_text,  # Original chunk text
-                        "enriched_text": contextualized_text,  # Contextualized version for embedding/storage
-                        "metadata": metadata or {}
-                    }
-                    
-                    chunks.append(chunk_data)
+                # Merge chunks that are smaller than 50 tokens
+                chunks = self._merge_small_chunks(chunks_list, min_tokens=50)
                 
-                logger.info(f"Created {len(chunks)} contextualized chunks from text (merge_peers=True applied)")
+                # Add metadata to each chunk
+                for chunk in chunks:
+                    chunk["metadata"] = metadata or {}
+                
+                logger.info(f"Created {len(chunks)} contextualized chunks from text (with 50 token minimum)")
                 return chunks
                 
             finally:
@@ -211,31 +264,14 @@ class ChunkingService:
             chunk_iter = self.chunker.chunk(dl_doc=doc)
             chunks_list = list(chunk_iter)
             
-            chunks = []
-            for i, chunk in enumerate(chunks_list):
-                # Get the original chunk text
-                chunk_text = chunk.text
-                
-                # Get context-enriched text using contextualize
-                # This adds hierarchical context from parent sections
-                contextualized_text = self.chunker.contextualize(chunk=chunk)
-                
-                # Count tokens if tokenizer is available
-                if self.tokenizer:
-                    text_tokens = self.tokenizer.count_tokens(chunk_text)
-                    context_tokens = self.tokenizer.count_tokens(contextualized_text)
-                    logger.debug(f"Chunk {i}: text={text_tokens} tokens, contextualized={context_tokens} tokens")
-                
-                chunk_data = {
-                    "chunk_index": i,
-                    "text": chunk_text,  # Original chunk text
-                    "enriched_text": contextualized_text,  # Contextualized version for embedding/storage
-                    "metadata": metadata or {}
-                }
-                
-                chunks.append(chunk_data)
+            # Merge chunks that are smaller than 50 tokens
+            chunks = self._merge_small_chunks(chunks_list, min_tokens=50)
             
-            logger.info(f"Created {len(chunks)} contextualized chunks from file: {file_path}")
+            # Add metadata to each chunk
+            for chunk in chunks:
+                chunk["metadata"] = metadata or {}
+            
+            logger.info(f"Created {len(chunks)} contextualized chunks from file: {file_path} (with 50 token minimum)")
             return chunks
             
         except Exception as e:
