@@ -92,6 +92,7 @@ class DoclingService:
             full_text = "\n\n".join(content_parts)
             cleaned_text = clean_extracted_text(full_text)
             
+            print("text", cleaned_text)
             if not cleaned_text:
                 errors.append("No text content could be extracted from the DOCX document")
                 return "", errors

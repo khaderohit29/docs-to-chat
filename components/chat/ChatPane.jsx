@@ -75,7 +75,7 @@ const ChatPane = forwardRef(function ChatPane(
   }
 
   return (
-    <div className="flex h-full min-h-calc(100vh-200px) flex-1 flex-col mx-auto">
+    <div className="flex h-full min-h-0 flex-1 flex-col mx-auto">
       <div className="flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-8">
         <div className="mb-2 text-3xl font-serif tracking-tight sm:text-4xl md:text-5xl">
           <span className="block leading-[1.05] font-sans text-2xl">{conversation.title}</span>

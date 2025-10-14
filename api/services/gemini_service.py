@@ -307,26 +307,30 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
         
         prompt = f"""You are an expert document editor. Your task is to anonymize and restructure the provided text.
 
+**CRITICAL: DO NOT change, rewrite, or remove ANY content. Preserve ALL original text exactly as written.**
+
 **Instructions:**
 
-1. **Anonymization:**
+1. **Anonymization (ONLY Changes Allowed):**
    - Replace all person names with generic placeholders (e.g., "Senior Executive", "Manager", "Employee")
    - Replace email addresses with placeholders (e.g., "email@company.com")
    - Replace phone numbers with placeholders (e.g., "+XX XXX XXX XXXX"){category_context}
-   - Remove or anonymize any other personally identifiable information
-
-2. **Restructuring for Hierarchical Chunking:**
-   - Add clear hierarchical headings (##, ###) where appropriate
-   - Organize content into logical sections and subsections
-   - Create proper paragraph breaks for better readability
-   - Remove repetitive or redundant content
-   - Ensure smooth flow and logical progression
-   - Maintain all important information and context
+   - Replace or anonymize any other personally identifiable information (PII)
+   
+2. **Restructuring (Structure ONLY, NO Content Changes):**
+   - Add clear hierarchical headings (##, ###) where they naturally fit the existing content
+   - Group related content under appropriate section headings
+   - Create proper paragraph breaks to improve readability
+   - Organize the existing content into logical sections and subsections
+   - **IMPORTANT:** Keep ALL original sentences, phrases, and information intact
+   - **DO NOT:** Remove, summarize, rephrase, or rewrite any content
+   - **DO NOT:** Change the wording or language of the original text
 
 3. **Quality Guidelines:**
-   - Preserve the original meaning and intent
-   - Maintain factual accuracy (except for anonymized details)
-   - Use clear, concise language{doc_context}
+   - Preserve every sentence and detail from the original text
+   - Keep the exact same meaning, context, and tone
+   - Only modify PII as specified in instruction #1
+   - Only add structural elements (headings, paragraph breaks){doc_context}
 
 **Text to Process:**
 
@@ -335,7 +339,7 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
 **Output:**
 Return only the anonymized and restructured text without any additional comments or explanations."""
 
-        print(f"🤖 Sending to LLM for anonymization and restructuring...")
+        print(f"Sending to LLM for anonymization and restructuring...")
         
         # Generate content using Gemini
         response = client.models.generate_content(
@@ -671,21 +675,33 @@ def generate_rag_response(query: str, chunks: List[Dict[str, Any]], max_chunks: 
         
         context = "\n---\n".join(context_parts)
         
-        prompt = f"""You are an expert research assistant. Answer the user's query based on the provided document excerpts.
+        prompt = f"""You are a helpful and knowledgeable research assistant.
 
 **User Query:**
 {query}
 
-**Relevant Document Excerpts:**
+**Available Document Context:**
 {context}
 
 **Instructions:**
-1. Provide a clear, comprehensive answer based on the document excerpts above
-2. Cite specific documents when referencing information (e.g., "According to Document 1...")
-3. If the documents don't fully answer the query, acknowledge what information is missing
-4. Be concise but informative
-5. Maintain professional tone
-6. If multiple documents provide conflicting information, acknowledge this
+
+1. **Greeting Detection:** If the user is just greeting you (e.g., "hi", "hello", "hey"), respond warmly and offer to help them with their documents.
+
+2. **Context Validation:** If the user is asking about specific documents or information:
+   - Only provide answers if relevant context is available in the document excerpts above
+   - If no relevant context is found, politely inform the user that you don't have information to answer their question
+
+3. **Response Style:**
+   - Be descriptive and thorough in your explanations
+   - Provide comprehensive answers with detailed information from the documents
+   - Use natural, conversational language
+   - Do NOT cite or reference document numbers (avoid phrases like "According to Document 1...")
+   - Present information as if you have direct knowledge of it
+
+4. **Quality Guidelines:**
+   - If the documents don't fully answer the query, acknowledge what information is missing
+   - Maintain a professional yet friendly tone
+   - If multiple sources provide different perspectives, explain the different viewpoints descriptively
 
 **Answer:**"""
 
