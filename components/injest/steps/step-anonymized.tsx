@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import type { InjestForm, Jargon } from "@/components/injest/types"
-import ReactMarkdown from "react-markdown"
+import { Streamdown } from 'streamdown';
 
 export function StepAnonymized({
   anonymizedText,
@@ -61,8 +61,8 @@ export function StepAnonymized({
             <TabsContent value="preview" className="mt-2">
               <ScrollArea className="h-[300px] rounded-md border border-border bg-background p-4">
                 {anonymizedText ? (
-                  <div className="prose prose-sm max-w-none dark:prose-invert text-sm">
-                    <ReactMarkdown>{anonymizedText}</ReactMarkdown>
+                  <div className="prose prose-sm max-w-none dark:prose-invert ">
+                    <Streamdown>{anonymizedText}</Streamdown>
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">No content to preview. Switch to Edit tab to add content.</p>

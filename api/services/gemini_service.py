@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import logging
 from typing import Optional, List, Tuple, Dict, Any
@@ -233,9 +234,50 @@ def extract_metadata_with_gemini(images, temp_paths: list) -> tuple[Metadata, Op
         return Metadata(), f"Gemini API error: {str(e)}"
 
 
+def replace_jargons_with_regex(content: str, jargons: List[JargonReplacement]) -> Tuple[str, List[Dict[str, Any]]]:
+    """
+    Replace company-specific jargons using exact regex-based string replacement.
+    
+    Args:
+        content: The text content to process
+        jargons: List of jargon-replacement pairs
+        
+    Returns:
+        Tuple of (processed_content, list of replacement statistics)
+    """
+    processed_content = content
+    jargon_replacements_made = []
+    
+    if jargons:
+        print(f"🔧 Pre-processing {len(jargons)} jargon replacements...")
+        for jargon in jargons:
+            if jargon.jargon.strip() and jargon.replacement.strip():
+                original_jargon = jargon.jargon.strip()
+                replacement = jargon.replacement.strip()
+                
+                # Count occurrences before replacement
+                count_before = processed_content.count(original_jargon)
+                
+                # Case-insensitive replacement using regex
+                pattern = re.compile(re.escape(original_jargon), re.IGNORECASE)
+                processed_content = pattern.sub(replacement, processed_content)
+                
+                jargon_replacements_made.append({
+                    'jargon': original_jargon,
+                    'replacement': replacement,
+                    'count': count_before
+                })
+                
+                print(f"  ✓ Replaced '{original_jargon}' → '{replacement}' ({count_before} times)")
+    
+    print(f"🔧 Jargon pre-processing complete. {len(jargon_replacements_made)} terms processed.")
+    return processed_content, jargon_replacements_made
+
+
 def anonymize_content(content: str, client_category: Optional[str] = None, jargons: List[JargonReplacement] = [], document_description: Optional[str] = None) -> Tuple[str, str]:
     """
-    Anonymize content by replacing personal details and company-specific jargons.
+    Anonymize and restructure content using LLM.
+    First applies regex-based jargon replacement, then uses LLM for anonymization and restructuring.
     
     Args:
         content: The text content to anonymize
@@ -247,73 +289,53 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
         Tuple of (anonymized_content, error_message)
     """
     try:
-        # Step 1: Do exact string replacement for jargons FIRST
-        processed_content = content
-        jargon_replacements_made = []
+        # Step 1: Apply regex-based jargon replacement
+        processed_content, jargon_stats = replace_jargons_with_regex(content, jargons)
         
-        if jargons:
-            print(f"🔧 Pre-processing {len(jargons)} jargon replacements...")
-            for jargon in jargons:
-                if jargon.jargon.strip() and jargon.replacement.strip():
-                    original_jargon = jargon.jargon.strip()
-                    replacement = jargon.replacement.strip()
-                    
-                    count_before = processed_content.count(original_jargon)
-                    
-                    import re
-                    pattern = re.compile(re.escape(original_jargon), re.IGNORECASE)
-                    processed_content = pattern.sub(replacement, processed_content)
-                    
-                    # Count occurrences after replacement
-                    count_after = processed_content.count(replacement)
-                    replacements_made = count_before
-                    
-                    jargon_replacements_made.append({
-                        'jargon': original_jargon,
-                        'replacement': replacement,
-                        'count': replacements_made
-                    })
-                    
-                    print(f"  ✓ Replaced '{original_jargon}' → '{replacement}' ({replacements_made} times)")
-        
-        print(f"🔧 Jargon pre-processing complete. {len(jargon_replacements_made)} terms processed.")
-        
-        # Step 2: Use LLM for other anonymization tasks
+        # Step 2: Use LLM for anonymization and restructuring
         client = ensure_gemini_client()
         
-        # Build the prompt with optional context
-        context_info = ""
+        # Build category context
+        category_context = ""
+        if client_category:
+            category_context = f"\n- Replace all company names with: '{client_category}'"
+        
+        # Build document context
+        doc_context = ""
         if document_description:
-            context_info = f"""
+            doc_context = f"\n\nDocument Context:\n{document_description}"
+        
+        prompt = f"""You are an expert document editor. Your task is to anonymize and restructure the provided text.
 
-Context about this document:
-{document_description}
+**Instructions:**
 
-Use this context to make more informed anonymization decisions."""
+1. **Anonymization:**
+   - Replace all person names with generic placeholders (e.g., "Senior Executive", "Manager", "Employee")
+   - Replace email addresses with placeholders (e.g., "email@company.com")
+   - Replace phone numbers with placeholders (e.g., "+XX XXX XXX XXXX"){category_context}
+   - Remove or anonymize any other personally identifiable information
 
-        prompt = f"""You are an expert at anonymizing business documents while preserving their meaning and structure.{context_info}
+2. **Restructuring for Hierarchical Chunking:**
+   - Add clear hierarchical headings (##, ###) where appropriate
+   - Organize content into logical sections and subsections
+   - Create proper paragraph breaks for better readability
+   - Remove repetitive or redundant content
+   - Ensure smooth flow and logical progression
+   - Maintain all important information and context
 
-Please anonymize the following content by:
+3. **Quality Guidelines:**
+   - Preserve the original meaning and intent
+   - Maintain factual accuracy (except for anonymized details)
+   - Use clear, concise language{doc_context}
 
-1. Replace any personal names (first names, last names, full names) with generic placeholders like "John Smith", "Jane Doe", etc.
-2. Replace any specific company names with the category: "{client_category or 'Company'}"
-3. Replace any specific product names with generic terms like "Product A", "Service B", etc.
-4. Replace any specific locations (addresses, building names) with generic terms like "Company Headquarters", "Main Office", etc.
-5. Replace any specific dates with relative terms like "recently", "last quarter", etc. (keep the year if it's important for context)
-6. Replace any specific financial figures with generic terms like "significant amount", "substantial investment", etc.
-7. Replace any specific project names with generic terms like "Project Alpha", "Initiative Beta", etc.
+**Text to Process:**
 
-IMPORTANT RULES:
-- Preserve the original structure, formatting, and meaning of the document
-- Keep all technical terms and industry jargon that are not company-specific
-- Maintain the professional tone and style
-- Do not add any explanations or notes about the anonymization
-- Return only the anonymized content
+{processed_content}
 
-Content to anonymize:
-{processed_content}"""
+**Output:**
+Return only the anonymized and restructured text without any additional comments or explanations."""
 
-        print(f"🤖 Sending to LLM for additional anonymization...")
+        print(f"🤖 Sending to LLM for anonymization and restructuring...")
         
         # Generate content using Gemini
         response = client.models.generate_content(
@@ -325,11 +347,17 @@ Content to anonymize:
             )
         )
         
+        if response and response.text:
+            anonymized_content = response.text.strip()
+            print(f"✅ Anonymization and restructuring complete. Jargon replacements: {len(jargon_stats)}")
+            return anonymized_content, ""
+        
+        # Fallback to candidates approach
         if response and response.candidates:
             candidate = response.candidates[0]
             if candidate.content and candidate.content.parts:
                 anonymized_content = candidate.content.parts[0].text.strip()
-                print(f"✅ Anonymization complete. Jargon replacements: {jargon_replacements_made}")
+                print(f"✅ Anonymization and restructuring complete. Jargon replacements: {len(jargon_stats)}")
                 return anonymized_content, ""
         
         return processed_content, "No valid response received from Gemini"
@@ -420,7 +448,7 @@ Return clean, properly formatted content without any wrapper code blocks. Struct
             )
         ]
         
-        print(f"🤖 Analyzing page {page_number} individually...")
+        print(f"Analyzing page {page_number} individually...")
         
         # Try with retry for temporary API failures
         max_retries = 2
@@ -494,7 +522,7 @@ Return clean, properly formatted content without any wrapper code blocks. Struct
         return "", f"Page {page_number} analysis error: {str(e)}"
 
 
-def summarize_document_from_images(images, image_paths: list) -> Tuple[str, Optional[str]]:
+def summarize_document_from_images( image_paths: list) -> Tuple[str, Optional[str]]:
     """
     Generate a comprehensive description/summary of the document using Gemini vision.
     

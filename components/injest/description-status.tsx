@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import ReactMarkdown from "react-markdown"
+import { Streamdown } from 'streamdown';
 import { useState } from "react"
 import { Eye, EyeOff } from "lucide-react"
 
@@ -101,7 +101,7 @@ function DescriptionDisplay({
       {isExpanded && (
         <ScrollArea className="h-[300px] rounded-md border border-border bg-background p-4">
           <div className="prose prose-sm max-w-none dark:prose-invert text-sm">
-            <ReactMarkdown>{description}</ReactMarkdown>
+            <Streamdown>{description}</Streamdown>
           </div>
         </ScrollArea>
       )}
