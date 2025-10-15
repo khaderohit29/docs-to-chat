@@ -1,6 +1,7 @@
 import { cls } from "./utils"
 
 export default function Message({ role, children, searchResults }) {
+
   const isUser = role === "user"
   
   return (

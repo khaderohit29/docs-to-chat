@@ -8,8 +8,6 @@ const poppins = Poppins({
   subsets: ['latin']
 });
 
-
-
 export const metadata: Metadata = {
   title: "Quantum",
   description: "Knowledge base management for Quantum",
