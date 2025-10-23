@@ -48,8 +48,6 @@ CREATE TABLE IF NOT EXISTS document_chunks (
     chunk_index INTEGER NOT NULL,
     chunk_text TEXT NOT NULL,
     enriched_text TEXT NOT NULL,
-    
-    -- Vector embedding for this chunk (768 dimensions for bge-base-en-v1.5)
     embedding vector(768),
     
     -- Timestamps

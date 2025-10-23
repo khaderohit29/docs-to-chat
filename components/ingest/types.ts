@@ -1,4 +1,4 @@
-export type InjestForm = {
+export type IngestForm = {
     anonymized_title: string
     year_of_study: string
     study_region: string

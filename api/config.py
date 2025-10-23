@@ -3,7 +3,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-
 class Settings:
     API_TITLE = "Quantum Document Processor"
     API_VERSION = "3.0.0"
@@ -28,7 +27,7 @@ class Settings:
     MAX_PAGES_TO_PROCESS = 2
     
     # Embedding Configuration
-    EMBEDDING_MODEL = "BAAI/bge-base-en-v1.5"
+    EMBEDDING_MODEL = "gemini-embedding-001"
     EMBEDDING_DIMENSION = 768
     
     # Company Categories
@@ -36,6 +35,5 @@ class Settings:
         "FMCG", "Automotive", "Hospitality", "NGO", "Technology",
         "Finance", "Healthcare", "Retail", "Energy", "Telecom"
     ]
-
 
 settings = Settings()

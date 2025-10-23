@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import type { Jargon } from "@/components/injest/types"
+import type { Jargon } from "@/components/ingest/types"
 
 export function StepJargons({
   jargons,

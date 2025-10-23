@@ -13,7 +13,7 @@ import {
   MultiSelectContent,
   MultiSelectItem,
 } from "@/components/ui/multi-select"
-import type { InjestForm } from "@/components/injest/types"
+import type { IngestForm } from "@/components/ingest/types"
 
 const clientCategoryOptions = [
   { label: "FMCG", value: "FMCG" },
@@ -59,8 +59,8 @@ export function StepMetadata({
   onNext,
   isGenerating = false,
 }: {
-  form: InjestForm
-  setForm: React.Dispatch<React.SetStateAction<InjestForm>>
+  form: IngestForm
+  setForm: React.Dispatch<React.SetStateAction<IngestForm>>
   onBack: () => void
   onNext: () => void | Promise<void>
   isGenerating?: boolean

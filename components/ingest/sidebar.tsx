@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 
-export function InjestSidebar({
+export function IngestSidebar({
   steps,
   currentStep,
   onNavigate,

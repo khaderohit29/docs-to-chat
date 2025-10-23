@@ -468,7 +468,7 @@ npm run dev
 
 ## Next Steps
 
-1. **Upload your first document** via `/injest`
+1. **Upload your first document** via `/ingest`
 2. **Search and chat** via `/chat`
 3. **Customize** theme in `app/globals.css`
 4. **Add authentication** (e.g., NextAuth.js)

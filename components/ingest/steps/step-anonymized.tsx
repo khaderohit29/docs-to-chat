@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import type { InjestForm, Jargon } from "@/components/injest/types"
+import type { IngestForm, Jargon } from "@/components/ingest/types"
 import { Streamdown } from 'streamdown';
 
 export function StepAnonymized({
@@ -22,7 +22,7 @@ export function StepAnonymized({
 }: {
   anonymizedText: string
   setAnonymizedText: (t: string) => void
-  form: InjestForm
+  form: IngestForm
   jargons: Jargon[]
   hasDescription: boolean
   isProcessing: boolean

@@ -21,7 +21,7 @@ app/
 ├── chat/
 │   ├── page.tsx        # Chat interface route
 │   └── hooks.ts        # Chat hooks
-└── injest/
+└── ingest/
     ├── page.tsx        # Ingestion workflow route
     └── hooks.ts        # Ingestion hooks
 
@@ -34,7 +34,7 @@ components/
 │   ├── Message.jsx            # Message bubble
 │   ├── Composer.jsx           # Message input
 │   └── [other chat components]
-├── injest/              # Ingestion UI components
+├── ingest/              # Ingestion UI components
 │   ├── sidebar.tsx            # Progress sidebar
 │   ├── activity-log.tsx       # Activity feed
 │   ├── description-status.tsx # Description helper
@@ -64,7 +64,7 @@ lib/
 **File**: `app/page.tsx`
 
 Simple landing with two feature cards:
-- **Injest Documents** → `/injest`
+- **Ingest Documents** → `/ingest`
 - **Start Chat** → `/chat`
 
 **Features:**
@@ -74,9 +74,9 @@ Simple landing with two feature cards:
 
 ---
 
-### Ingestion Workflow (`/injest`)
+### Ingestion Workflow (`/ingest`)
 
-**File**: `app/injest/page.tsx`
+**File**: `app/ingest/page.tsx`
 
 Multi-step document ingestion wizard.
 
@@ -110,7 +110,7 @@ Multi-step document ingestion wizard.
 **State Management:**
 ```typescript
 const [selectedFile, setSelectedFile] = useState<File | null>(null)
-const [form, setForm] = useState<InjestForm>({...})
+const [form, setForm] = useState<IngestForm>({...})
 const [jargons, setJargons] = useState<Jargon[]>([...])
 const [documentDescription, setDocumentDescription] = useState("")
 const [anonymizedText, setAnonymizedText] = useState("")
@@ -184,7 +184,7 @@ const [folders, setFolders] = useState([...])
 
 ### Ingestion Components
 
-#### `<InjestSidebar />`
+#### `<IngestSidebar />`
 Displays step progress and status indicators.
 
 **Props:**
@@ -227,8 +227,8 @@ Metadata form with multi-select fields.
 **Props:**
 ```typescript
 {
-  form: InjestForm
-  setForm: (form: InjestForm) => void
+  form: IngestForm
+  setForm: (form: IngestForm) => void
   onBack: () => void
   onNext: () => void
   isGenerating: boolean
@@ -257,7 +257,7 @@ Final review and submission.
 {
   anonymizedText: string
   setAnonymizedText: (text: string) => void
-  form: InjestForm
+  form: IngestForm
   jargons: Jargon[]
   hasDescription: boolean
   isProcessing: boolean
@@ -371,7 +371,7 @@ Message input with actions.
 
 ### Ingestion Hooks
 
-Located in `components/injest/api-hooks.ts`
+Located in `components/ingest/api-hooks.ts`
 
 ```typescript
 // Extract metadata from file
@@ -543,7 +543,7 @@ const queryClient = new QueryClient({
 ### Ingestion Types
 
 ```typescript
-interface InjestForm {
+interface IngestForm {
   anonymized_title: string
   year_of_study: string
   study_region: string

@@ -81,11 +81,11 @@ quantum/
 │   └── config.py      # Configuration
 ├── app/               # Next.js frontend
 │   ├── chat/         # Chat interface
-│   ├── injest/       # Document ingestion
+│   ├── ingest/       # Document ingestion
 │   └── layout.tsx    # Root layout
 ├── components/        # React components
 │   ├── chat/         # Chat UI components
-│   ├── injest/       # Ingestion UI components
+│   ├── ingest/       # Ingestion UI components
 │   └── ui/           # Shared UI components
 └── docs/             # Documentation
 ```

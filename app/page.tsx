@@ -17,9 +17,9 @@ export default function HomePage() {
           {/* Actions */}
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
             <Button asChild className="w-full sm:w-auto">
-              <Link href="/injest">
+              <Link href="/ingest">
                 <UploadCloud className="size-4 mr-2" aria-hidden="true" />
-                Injest Documents
+                Ingest Documents
               </Link>
             </Button>
             <Button asChild variant="secondary" className="w-full sm:w-auto">
@@ -38,14 +38,14 @@ export default function HomePage() {
               <div className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-secondary">
                 <UploadCloud className="size-5 text-primary" aria-hidden="true" />
               </div>
-              <CardTitle className="text-xl">Injest Documents</CardTitle>
+              <CardTitle className="text-xl">Ingest Documents</CardTitle>
               <CardDescription>
                 Upload and process your documents for intelligent analysis and retrieval.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <Button asChild variant="outline">
-                <Link href="/injest">Get started</Link>
+                <Link href="/ingest">Get started</Link>
               </Button>
             </CardContent>
           </Card>

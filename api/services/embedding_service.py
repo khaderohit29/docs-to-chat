@@ -1,37 +1,44 @@
 """
-Embedding service using BGE-base-english model
+Embedding service using Gemini embeddings
 """
 import logging
 from typing import List, Optional
 import numpy as np
-from sentence_transformers import SentenceTransformer
+from google import genai
+from google.genai import types
 from api.config import settings
 
 logger = logging.getLogger(__name__)
 
 
 class EmbeddingService:
-    """Service for generating text embeddings using BGE model"""
+    """Service for generating text embeddings using Gemini API"""
     
     def __init__(self):
-        self.model: Optional[SentenceTransformer] = None
+        self.client: Optional[genai.Client] = None
         self.model_name = settings.EMBEDDING_MODEL
         self.dimension = settings.EMBEDDING_DIMENSION
     
-    def _load_model(self):
-        """Lazy load the embedding model"""
-        if self.model is None:
+    def _ensure_client(self):
+        """Lazy load the Gemini client"""
+        if self.client is None:
             try:
-                logger.info(f"Loading embedding model: {self.model_name}")
-                self.model = SentenceTransformer(self.model_name)
-                logger.info("Embedding model loaded successfully")
+                api_key = settings.GOOGLE_API_KEY
+                if not api_key:
+                    raise RuntimeError(
+                        "GOOGLE_API_KEY environment variable is not set. "
+                        "Get your API key from: https://aistudio.google.com/app/apikey"
+                    )
+                logger.info(f"Initializing Gemini client for embedding model: {self.model_name}")
+                self.client = genai.Client(api_key=api_key)
+                logger.info("Gemini client initialized successfully")
             except Exception as e:
-                logger.error(f"Failed to load embedding model: {e}")
+                logger.error(f"Failed to initialize Gemini client: {e}")
                 raise
     
     def generate_embedding(self, text: str) -> List[float]:
         """
-        Generate embedding for a single text
+        Generate embedding for a single text using Gemini
         
         Args:
             text: Input text to generate embedding for
@@ -39,34 +46,35 @@ class EmbeddingService:
         Returns:
             List of floats representing the embedding vector
         """
-        self._load_model()
+        self._ensure_client()
         
         if not text or not text.strip():
             logger.warning("Empty text provided for embedding generation")
             return [0.0] * self.dimension
         
         try:
-            # For BGE models, add instruction prefix for better retrieval
-            instruction_text = f"Represent this document for retrieval: {text}"
-            
-            # Generate embedding
-            embedding = self.model.encode(
-                instruction_text,
-                normalize_embeddings=True,
-                show_progress_bar=False
+            # Generate embedding using Gemini API
+            result = self.client.models.embed_content(
+                model=self.model_name,
+                contents=text,
+                config=types.EmbedContentConfig(output_dimensionality=self.dimension)
             )
             
-            # Convert to list and ensure correct dimension
-            embedding_list = embedding.tolist()
-            
-            if len(embedding_list) != self.dimension:
-                logger.error(
-                    f"Embedding dimension mismatch: expected {self.dimension}, "
-                    f"got {len(embedding_list)}"
-                )
+            # Extract embedding values
+            if result.embeddings and len(result.embeddings) > 0:
+                embedding_list = result.embeddings[0].values
+                
+                if len(embedding_list) != self.dimension:
+                    logger.error(
+                        f"Embedding dimension mismatch: expected {self.dimension}, "
+                        f"got {len(embedding_list)}"
+                    )
+                    return [0.0] * self.dimension
+                
+                return list(embedding_list)
+            else:
+                logger.error("No embeddings returned from Gemini API")
                 return [0.0] * self.dimension
-            
-            return embedding_list
             
         except Exception as e:
             logger.error(f"Error generating embedding: {e}")
@@ -75,7 +83,7 @@ class EmbeddingService:
     
     def generate_embeddings_batch(self, texts: List[str]) -> List[List[float]]:
         """
-        Generate embeddings for multiple texts in batch
+        Generate embeddings for multiple texts in batch using Gemini
         
         Args:
             texts: List of input texts
@@ -83,26 +91,33 @@ class EmbeddingService:
         Returns:
             List of embedding vectors
         """
-        self._load_model()
+        self._ensure_client()
         
         if not texts:
             return []
         
         try:
-            # Add instruction prefix for all texts
-            instruction_texts = [
-                f"Represent this document for retrieval: {text}" 
-                for text in texts
-            ]
-            
-            embeddings = self.model.encode(
-                instruction_texts,
-                normalize_embeddings=True,
-                show_progress_bar=False,
-                batch_size=32
+            # Gemini supports batch embedding
+            result = self.client.models.embed_content(
+                model=self.model_name,
+                contents=texts,
+                config=types.EmbedContentConfig(output_dimensionality=self.dimension)
             )
             
-            return [emb.tolist() for emb in embeddings]
+            # Extract embedding values for all texts
+            embeddings = []
+            for embedding_obj in result.embeddings:
+                embedding_list = list(embedding_obj.values)
+                if len(embedding_list) != self.dimension:
+                    logger.warning(
+                        f"Embedding dimension mismatch: expected {self.dimension}, "
+                        f"got {len(embedding_list)}, using zero vector"
+                    )
+                    embeddings.append([0.0] * self.dimension)
+                else:
+                    embeddings.append(embedding_list)
+            
+            return embeddings
             
         except Exception as e:
             logger.error(f"Error generating batch embeddings: {e}")

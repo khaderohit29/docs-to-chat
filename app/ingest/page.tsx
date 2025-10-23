@@ -4,23 +4,23 @@ import React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
-import { InjestSidebar } from "@/components/injest/sidebar"
-import { StepUpload } from "@/components/injest/steps/step-upload"
-import { StepMetadata } from "@/components/injest/steps/step-metadata"
-import { StepJargons } from "@/components/injest/steps/step-jargons"
-import { StepAnonymized } from "@/components/injest/steps/step-anonymized"
-import { DescriptionStatus } from "@/components/injest/description-status"
-import { ActivityLog } from "@/components/injest/activity-log"
+import { IngestSidebar } from "@/components/ingest/sidebar"
+import { StepUpload } from "@/components/ingest/steps/step-upload"
+import { StepMetadata } from "@/components/ingest/steps/step-metadata"
+import { StepJargons } from "@/components/ingest/steps/step-jargons"
+import { StepAnonymized } from "@/components/ingest/steps/step-anonymized"
+import { DescriptionStatus } from "@/components/ingest/description-status"
+import { ActivityLog } from "@/components/ingest/activity-log"
 import {
   useGenerateDescription,
   useAnonymize,
   useExtractMetadata,
   useSubmitDocument,
-} from "@/components/injest/api-hooks"
+} from "@/components/ingest/api-hooks"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { Jargon, InjestForm } from "@/components/injest/types"
+import type { Jargon, IngestForm } from "@/components/ingest/types"
 
-export default function InjestPage() {
+export default function IngestPage() {
   const [queryClient] = React.useState(() => new QueryClient())
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -33,7 +33,7 @@ export default function InjestPage() {
   const [fileType, setFileType] = React.useState<string>("")
   const [processingMethod, setProcessingMethod] = React.useState<string>("")
 
-  const [form, setForm] = React.useState<InjestForm>({
+  const [form, setForm] = React.useState<IngestForm>({
     anonymized_title: "",
     year_of_study: "",
     study_region: "",
@@ -231,7 +231,7 @@ export default function InjestPage() {
       <main className="min-h-screen bg-background">
         <div className="mx-auto max-w-7xl p-6">
           <Card className="grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden py-0">
-            <InjestSidebar
+            <IngestSidebar
               steps={steps}
               currentStep={step}
               onNavigate={goToStep}

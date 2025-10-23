@@ -11,7 +11,7 @@ type MetaResponse = {
   }
 }
 
-export function useInjestActions() {
+export function useIngestActions() {
   // In a real app, replace these with actual API calls or TanStack Query mutations.
   async function extractMetadata({ file }: { file: File }): Promise<MetaResponse> {
     // Simulate metadata extraction response

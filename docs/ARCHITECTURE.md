@@ -27,7 +27,7 @@ Quantum follows a three-tier architecture with a React frontend, FastAPI backend
 
 **Routes:**
 - `/` - Landing page with feature cards
-- `/injest` - Multi-step document ingestion workflow
+- `/ingest` - Multi-step document ingestion workflow
 - `/chat` - AI-powered chat interface
 
 **Key Features:**

@@ -20,18 +20,20 @@ class ChunkingService:
     
     def __init__(self):
         """
-        Initialize chunking service with HybridChunker and HuggingFace tokenizer
+        Initialize chunking service with HybridChunker
+        Note: Using a general-purpose tokenizer since Gemini embeddings don't require model-specific tokenization
         """
-        # Configure the embedding model and max tokens
-        # BGE models can handle longer contexts
-        EMBED_MODEL_ID = settings.EMBEDDING_MODEL  # e.g., "BAAI/bge-small-en-v1.5"
-        MAX_CHUNK_TOKENS = 2048  # Optimal token size for embedding models
+        # Configure max tokens for chunking
+        # Gemini embeddings can handle up to 2048 tokens
+        MAX_CHUNK_TOKENS = 2048
         
-        logger.info(f"Initializing HybridChunker with model={EMBED_MODEL_ID}, max_tokens={MAX_CHUNK_TOKENS}")
+        logger.info(f"Initializing HybridChunker with max_tokens={MAX_CHUNK_TOKENS}")
         
         try:
-            # Set up HuggingFace tokenizer wrapper
-            hf_tokenizer = AutoTokenizer.from_pretrained(EMBED_MODEL_ID)
+            # Use a general-purpose tokenizer (BERT-based) for chunking
+            # This works well for most English text and is widely compatible
+            TOKENIZER_MODEL = "bert-base-uncased"
+            hf_tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_MODEL)
             self.tokenizer = HuggingFaceTokenizer(
                 tokenizer=hf_tokenizer,
                 max_tokens=MAX_CHUNK_TOKENS,
@@ -43,7 +45,7 @@ class ChunkingService:
                 merge_peers=True,  # Merge small peer sections together
             )
             
-            logger.info(f"HybridChunker initialized successfully with merge_peers=True")
+            logger.info(f"HybridChunker initialized successfully with {TOKENIZER_MODEL} tokenizer")
             
         except Exception as e:
             logger.error(f"Error initializing tokenizer/chunker: {e}", exc_info=True)
