@@ -119,8 +119,8 @@ CREATE TABLE document_chunks (
     chunk_text TEXT NOT NULL,
     enriched_text TEXT NOT NULL,
     
-    -- Vector Embedding (768 dimensions for BGE-base-en-v1.5)
-    embedding vector(768) NOT NULL,
+    -- Vector Embedding (1536 dimensions for BGE-base-en-v1.5)
+    embedding vector(1536) NOT NULL,
     
     -- Timestamps
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -136,7 +136,7 @@ CREATE INDEX idx_chunks_embedding ON document_chunks USING ivfflat (embedding ve
 **Notes:**
 - `chunk_text` - Original chunk text
 - `enriched_text` - Context-enriched text (with surrounding context)
-- `embedding` - 768-dim vector from BGE model
+- `embedding` - 1536-dim vector from BGE model
 - `ivfflat` index for fast similarity search (add after 1000+ chunks)
 
 **Example Record:**

@@ -134,7 +134,7 @@ CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 PORT=8000
 
 # AI Models
-GEMINI_MODEL=gemini-2.0-flash
+GEMINI_MODEL=gemini-2.5-flash
 EMBEDDING_MODEL=BAAI/bge-base-en-v1.5
 
 # Processing

@@ -332,7 +332,7 @@ AI operations using Google Gemini.
 - `generate_rag_response(query, chunks, max)` - AI answer from context
 
 **Configuration:**
-- Model: `gemini-2.0-flash`
+- Model: `gemini-2.5-flash`
 - Temperature: 0.1-0.3 (factual)
 - JSON mode for structured output
 - Retry logic for failures
@@ -342,13 +342,13 @@ AI operations using Google Gemini.
 Vector embeddings using BGE model.
 
 **Methods:**
-- `generate_embedding(text)` - Single embedding (768-dim)
+- `generate_embedding(text)` - Single embedding (1536-dim)
 - `generate_embeddings_batch(texts)` - Batch embeddings
 - `compute_similarity(emb1, emb2)` - Cosine similarity
 
 **Model:**
 - BAAI/bge-base-en-v1.5
-- 768 dimensions
+- 1536 dimensions
 - L2 normalized
 
 ### ChunkingService
@@ -386,7 +386,7 @@ GOOGLE_API_KEY=your_gemini_api_key
 DATABASE_URL=postgresql://user:pass@localhost:5432/quantum
 CORS_ORIGINS=http://localhost:3000
 PORT=8000
-GEMINI_MODEL=gemini-2.0-flash
+GEMINI_MODEL=gemini-2.5-flash
 EMBEDDING_MODEL=BAAI/bge-base-en-v1.5
 ```
 

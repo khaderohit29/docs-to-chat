@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS document_chunks (
     chunk_index INTEGER NOT NULL,
     chunk_text TEXT NOT NULL,
     enriched_text TEXT NOT NULL,
-    embedding vector(768),
+    embedding vector(1536),
     
     -- Timestamps
     created_at TIMESTAMP DEFAULT NOW(),

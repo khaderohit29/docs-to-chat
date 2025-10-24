@@ -70,7 +70,7 @@ Quantum follows a three-tier architecture with a React frontend, FastAPI backend
 
 6. **EmbeddingService** - Vector generation
    - BGE-base-en-v1.5 model
-   - 768-dimensional embeddings
+   - 1536-dimensional embeddings
    - Batch processing support
    - Normalized vectors for cosine similarity
 
@@ -184,7 +184,7 @@ File → Docling Extraction → Text → Gemini → Metadata + Description
 
 ### Gemini AI Capabilities
 
-**Model**: `gemini-2.0-flash`
+**Model**: `gemini-2.5-flash`
 
 **Use Cases:**
 1. **Structured Metadata Extraction** - JSON schema validation
@@ -203,7 +203,7 @@ File → Docling Extraction → Text → Gemini → Metadata + Description
 ### Embedding Model
 
 **Model**: BAAI/bge-base-en-v1.5
-- **Dimensions**: 768
+- **Dimensions**: 1536
 - **Type**: Bi-encoder for dense retrieval
 - **Normalization**: L2 normalized for cosine similarity
 
@@ -217,7 +217,7 @@ File → Docling Extraction → Text → Gemini → Metadata + Description
 
 ### Search Algorithm
 
-1. Generate query embedding (768-dim vector)
+1. Generate query embedding (1536-dim vector)
 2. Calculate cosine similarity with all chunks
 3. Return top-k chunks per document
 4. Group by parent document

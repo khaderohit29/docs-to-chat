@@ -19,7 +19,7 @@ class Settings:
     
     # Gemini Configuration
     GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     
     # Image Processing Configuration
     MAX_IMAGE_SIDE_PX = 1600
@@ -28,7 +28,7 @@ class Settings:
     
     # Embedding Configuration
     EMBEDDING_MODEL = "gemini-embedding-001"
-    EMBEDDING_DIMENSION = 768
+    EMBEDDING_DIMENSION = 1536
     
     # Company Categories
     COMPANY_CATEGORIES = [
