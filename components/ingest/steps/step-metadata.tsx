@@ -1,6 +1,7 @@
 "use client"
 
 import type React from "react"
+import { useState, useEffect } from "react"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
@@ -14,43 +15,23 @@ import {
   MultiSelectItem,
 } from "@/components/ui/multi-select"
 import type { IngestForm } from "@/components/ingest/types"
+import { EditMetadataDialog } from "@/components/ingest/edit-metadata-dialog"
+import { API_CONFIG } from "@/lib/api-config"
 
-const clientCategoryOptions = [
-  { label: "FMCG", value: "FMCG" },
-  { label: "Automotive", value: "Automotive" },
-  { label: "Hospitality", value: "Hospitality" },
-  { label: "NGO", value: "NGO" },
-  { label: "Technology", value: "Technology" },
-  { label: "Finance", value: "Finance" },
-  { label: "Healthcare", value: "Healthcare" },
-  { label: "Retail", value: "Retail" },
-  { label: "Energy", value: "Energy" },
-  { label: "Telecom", value: "Telecom" },
-]
+interface MetadataOption {
+  id: string
+  label: string
+  value: string
+  display_order: number
+}
 
-const consumerSegmentOptions = [
-  { label: "Senior", value: "Senior" },
-  { label: "Gen Z", value: "Gen Z" },
-  { label: "HB (high-builder)", value: "HB (high-builder)" },
-]
-
-const methodologyOptions = [
-  { label: "Semiotic Analysis", value: "semiotic analysis" },
-  { label: "IDIs", value: "IDIs" },
-  { label: "Quantitative Survey", value: "quantitative survey" },
-]
-
-const studyTypeOptions = [
-  { label: "Innovation Study", value: "Innovation study" },
-  { label: "Consumer Research Study", value: "Consumer research study" },
-  { label: "Strategic Report", value: "Strategic report" },
-]
-
-const miscTagOptions = [
-  { label: "Award-winning", value: "award-winning" },
-  { label: "Exploratory Study", value: "exploratory study" },
-  { label: "New Methodology", value: "new methodology" },
-]
+interface MetadataOptions {
+  client_category: MetadataOption[]
+  consumer_segment: MetadataOption[]
+  methodology: MetadataOption[]
+  study_type: MetadataOption[]
+  misc_tag: MetadataOption[]
+}
 
 export function StepMetadata({
   form,
@@ -65,10 +46,64 @@ export function StepMetadata({
   onNext: () => void | Promise<void>
   isGenerating?: boolean
 }) {
+  const [options, setOptions] = useState<MetadataOptions>({
+    client_category: [],
+    consumer_segment: [],
+    methodology: [],
+    study_type: [],
+    misc_tag: [],
+  })
+  const [loadingOptions, setLoadingOptions] = useState(true)
+
+  const fetchMetadataOptions = async () => {
+    setLoadingOptions(true)
+    try {
+      const response = await fetch(`${API_CONFIG.baseUrl}/metadata-options`)
+      const data = await response.json()
+      if (data.success) {
+        setOptions(data.options)
+      }
+    } catch (error) {
+      console.error("Failed to fetch metadata options:", error)
+    } finally {
+      setLoadingOptions(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchMetadataOptions()
+  }, [])
+
+  const clientCategoryOptions = options.client_category.map((opt) => ({
+    label: opt.label,
+    value: opt.value,
+  }))
+
+  const consumerSegmentOptions = options.consumer_segment.map((opt) => ({
+    label: opt.label,
+    value: opt.value,
+  }))
+
+  const methodologyOptions = options.methodology.map((opt) => ({
+    label: opt.label,
+    value: opt.value,
+  }))
+
+  const studyTypeOptions = options.study_type.map((opt) => ({
+    label: opt.label,
+    value: opt.value,
+  }))
+
+  const miscTagOptions = options.misc_tag.map((opt) => ({
+    label: opt.label,
+    value: opt.value,
+  }))
+
   return (
     <Card className="w-full">
-      <CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <CardTitle className="text-xl font-semibold">Step 2: Enter Metadata</CardTitle>
+        <EditMetadataDialog onOptionsUpdated={fetchMetadataOptions} />
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

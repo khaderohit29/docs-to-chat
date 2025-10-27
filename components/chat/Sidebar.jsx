@@ -15,7 +15,6 @@ import {
 import SidebarSection from "./SidebarSection"
 import ConversationRow from "./ConversationRow"
 import TemplateRow from "./TemplateRow"
-import ThemeToggle from "./ThemeToggle"
 import CreateTemplateModal from "./CreateTemplateModal"
 import SearchModal from "./SearchModal"
 import SettingsPopover from "./SettingsPopover"
@@ -25,8 +24,6 @@ import { useState } from "react"
 export default function Sidebar({
   open,
   onClose,
-  theme,
-  setTheme,
   collapsed,
   setCollapsed,
   conversations,
@@ -337,19 +334,7 @@ export default function Sidebar({
               </SidebarSection>
             </nav>
 
-            <div className="mt-auto border-t border-zinc-200/60 px-3 py-3 dark:border-zinc-800">
-              <div className="flex items-center gap-2">
-                <SettingsPopover>
-                  <button className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-zinc-800">
-                    <Settings className="h-4 w-4" /> Settings
-                  </button>
-                </SettingsPopover>
-                <div className="ml-auto">
-                  <ThemeToggle theme={theme} setTheme={setTheme} />
-                </div>
-              </div>
-     
-            </div>
+
           </motion.aside>
         )}
       </AnimatePresence>

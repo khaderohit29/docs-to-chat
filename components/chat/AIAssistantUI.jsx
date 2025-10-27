@@ -110,7 +110,7 @@ export default function AIAssistantUI() {
       preview: "Say hello to start...",
       pinned: false,
       folder: "Work Projects",
-      messages: [], // Ensure messages array is empty for new chats
+      messages: [], 
     }
     setConversations((prev) => [item, ...prev])
     setSelectedId(id)
@@ -140,8 +140,6 @@ export default function AIAssistantUI() {
         }),
       )
     }
-
-    // Handle AI response
     if (aiResponse) {
       const asstMsg = {
         id: Math.random().toString(36).slice(2),
@@ -202,8 +200,6 @@ export default function AIAssistantUI() {
   }, [])
 
   const handleUseTemplate = useCallback((template) => {
-    // This will be passed down to the Composer component
-    // The Composer will handle inserting the template content
     if (composerRef.current) {
       composerRef.current.insertTemplate(template.content)
     }

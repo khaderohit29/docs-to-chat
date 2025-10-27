@@ -110,4 +110,63 @@ SELECT
 FROM documents
 ORDER BY created_at DESC;
 
+-- Create metadata_options table for dynamic metadata management
+CREATE TABLE IF NOT EXISTS metadata_options (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    category VARCHAR(50) NOT NULL,  -- 'client_category', 'consumer_segment', 'methodology', 'study_type', 'misc_tag'
+    value VARCHAR(200) NOT NULL,
+    is_active BOOLEAN DEFAULT true,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    
+    -- Unique constraint: one value per category
+    UNIQUE(category, value)
+);
+
+-- Create index on category for faster filtering
+CREATE INDEX IF NOT EXISTS metadata_options_category_idx ON metadata_options (category);
+CREATE INDEX IF NOT EXISTS metadata_options_active_idx ON metadata_options (is_active);
+
+-- Trigger to automatically update updated_at for metadata_options
+CREATE TRIGGER update_metadata_options_updated_at 
+    BEFORE UPDATE ON metadata_options 
+    FOR EACH ROW 
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- Insert default metadata options
+INSERT INTO metadata_options (category, value) VALUES
+-- Client Categories
+('client_category', 'FMCG'),
+('client_category', 'Automotive'),
+('client_category', 'Hospitality'),
+('client_category', 'NGO'),
+('client_category', 'Technology'),
+('client_category', 'Finance'),
+('client_category', 'Healthcare'),
+('client_category', 'Retail'),
+('client_category', 'Energy'),
+('client_category', 'Telecom'),
+
+-- Consumer Segments
+('consumer_segment', 'Senior'),
+('consumer_segment', 'Gen Z'),
+('consumer_segment', 'HB (high-builder)'),
+
+-- Research Methodologies
+('methodology', 'Semiotic Analysis'),
+('methodology', 'IDIs'),
+('methodology', 'Quantitative Survey'),
+
+-- Study Types
+('study_type', 'Innovation Study'),
+('study_type', 'Consumer Research Study'),
+('study_type', 'Strategic Report'),
+
+-- Miscellaneous Tags
+('misc_tag', 'Award-winning'),
+('misc_tag', 'Exploratory Study'),
+('misc_tag', 'New Methodology')
+
+ON CONFLICT (category, value) DO NOTHING;
+
 

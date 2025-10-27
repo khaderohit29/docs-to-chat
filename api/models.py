@@ -137,3 +137,40 @@ class DocumentSearchResponse(BaseModel):
     errors: List[str] = Field(default_factory=list)
 
 
+# Metadata Options Models
+class MetadataOption(BaseModel):
+    """Single metadata option"""
+    id: str
+    value: str
+    is_active: Optional[bool] = True
+
+
+class MetadataOptionsResponse(BaseModel):
+    """Response model for fetching all metadata options"""
+    success: bool
+    options: dict  # {category: [MetadataOption]}
+    errors: List[str] = Field(default_factory=list)
+
+
+class CreateMetadataOptionRequest(BaseModel):
+    """Request model for creating a metadata option"""
+    category: str  # 'client_category', 'consumer_segment', 'methodology', 'study_type', 'misc_tag'
+    value: str
+
+
+class UpdateMetadataOptionRequest(BaseModel):
+    """Request model for updating a metadata option"""
+    value: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class MetadataOptionResponse(BaseModel):
+    """Response model for single metadata option operation"""
+    success: bool
+    option: Optional[MetadataOption] = None
+    message: str
+    errors: List[str] = Field(default_factory=list)
+
+
+
+

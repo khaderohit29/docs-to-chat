@@ -13,12 +13,17 @@ from .models import (
     DocumentSubmitRequest,
     DocumentSubmitResponse,
     DocumentSearchRequest,
-    DocumentSearchResponse
+    DocumentSearchResponse,
+    MetadataOptionsResponse,
+    CreateMetadataOptionRequest,
+    UpdateMetadataOptionRequest,
+    MetadataOptionResponse
 )
 from .services.document_service import DocumentService
 from .services.gemini_service import anonymize_content, generate_rag_response
 from .database import get_db_pool, close_db_pool
 from .services.document_store_service import document_store_service
+from .services.metadata_service import metadata_service
 
 
 
@@ -409,6 +414,169 @@ async def search_documents(request: DocumentSearchRequest) -> DocumentSearchResp
         )
 
 
+@app.get("/metadata-options", response_model=MetadataOptionsResponse)
+async def get_metadata_options() -> MetadataOptionsResponse:
+    """
+    Get all active metadata options grouped by category.
+    """
+    try:
+        db_pool = await get_db_pool()
+        options = await metadata_service.get_all_options(db_pool)
+        
+        return MetadataOptionsResponse(
+            success=True,
+            options=options,
+            errors=[]
+        )
+    except Exception as e:
+        logger.exception("Error fetching metadata options")
+        return MetadataOptionsResponse(
+            success=False,
+            options={},
+            errors=[str(e)]
+        )
+
+
+@app.get("/metadata-options/{category}")
+async def get_metadata_options_by_category(category: str) -> Dict[str, Any]:
+    """
+    Get metadata options for a specific category.
+    """
+    try:
+        db_pool = await get_db_pool()
+        options = await metadata_service.get_options_by_category(category, db_pool)
+        
+        return {
+            "success": True,
+            "category": category,
+            "options": options,
+            "errors": []
+        }
+    except Exception as e:
+        logger.exception(f"Error fetching options for category: {category}")
+        return {
+            "success": False,
+            "category": category,
+            "options": [],
+            "errors": [str(e)]
+        }
+
+
+@app.post("/metadata-options", response_model=MetadataOptionResponse)
+async def create_metadata_option(request: CreateMetadataOptionRequest) -> MetadataOptionResponse:
+    """
+    Create a new metadata option.
+    """
+    try:
+        db_pool = await get_db_pool()
+        option = await metadata_service.create_option(
+            category=request.category,
+            value=request.value,
+            db_pool=db_pool
+        )
+        
+        return MetadataOptionResponse(
+            success=True,
+            option=option,
+            message="Metadata option created successfully",
+            errors=[]
+        )
+    except ValueError as e:
+        logger.warning(f"Validation error creating metadata option: {e}")
+        return MetadataOptionResponse(
+            success=False,
+            option=None,
+            message=str(e),
+            errors=[str(e)]
+        )
+    except Exception as e:
+        logger.exception("Error creating metadata option")
+        return MetadataOptionResponse(
+            success=False,
+            option=None,
+            message="Failed to create metadata option",
+            errors=[str(e)]
+        )
+
+
+@app.put("/metadata-options/{option_id}", response_model=MetadataOptionResponse)
+async def update_metadata_option(
+    option_id: str,
+    request: UpdateMetadataOptionRequest
+) -> MetadataOptionResponse:
+    """
+    Update an existing metadata option.
+    """
+    from uuid import UUID
+    
+    try:
+        db_pool = await get_db_pool()
+        option = await metadata_service.update_option(
+            option_id=UUID(option_id),
+            value=request.value,
+            is_active=request.is_active,
+            db_pool=db_pool
+        )
+        
+        return MetadataOptionResponse(
+            success=True,
+            option=option,
+            message="Metadata option updated successfully",
+            errors=[]
+        )
+    except ValueError as e:
+        logger.warning(f"Validation error updating metadata option: {e}")
+        return MetadataOptionResponse(
+            success=False,
+            option=None,
+            message=str(e),
+            errors=[str(e)]
+        )
+    except Exception as e:
+        logger.exception(f"Error updating metadata option: {option_id}")
+        return MetadataOptionResponse(
+            success=False,
+            option=None,
+            message="Failed to update metadata option",
+            errors=[str(e)]
+        )
+
+
+@app.delete("/metadata-options/{option_id}", response_model=MetadataOptionResponse)
+async def delete_metadata_option(option_id: str) -> MetadataOptionResponse:
+    """
+    Delete (soft delete) a metadata option.
+    """
+    from uuid import UUID
+    
+    try:
+        db_pool = await get_db_pool()
+        await metadata_service.delete_option(UUID(option_id), db_pool)
+        
+        return MetadataOptionResponse(
+            success=True,
+            option=None,
+            message="Metadata option deleted successfully",
+            errors=[]
+        )
+    except ValueError as e:
+        logger.warning(f"Validation error deleting metadata option: {e}")
+        return MetadataOptionResponse(
+            success=False,
+            option=None,
+            message=str(e),
+            errors=[str(e)]
+        )
+    except Exception as e:
+        logger.exception(f"Error deleting metadata option: {option_id}")
+        return MetadataOptionResponse(
+            success=False,
+            option=None,
+            message="Failed to delete metadata option",
+            errors=[str(e)]
+        )
+
+
 @app.get("/")
 def root():
     """Root endpoint with API information."""
@@ -421,7 +589,8 @@ def root():
             "anonymize": "/anonymize",
             "generate_description": "/generate-description",
             "submit_document": "/submit-document",
-            "search_documents": "/search-documents"
+            "search_documents": "/search-documents",
+            "metadata_options": "/metadata-options"
         }
     }
 

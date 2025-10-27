@@ -12,10 +12,14 @@ export const API_CONFIG = {
     submitDocument: '/submit-document',
     extractMetadata: '/extract-metadata',
     anonymize: '/anonymize',
+    metadataOptions: '/metadata-options',
   },
   defaultSearchLimit: 10,
   maxSearchLimit: 100,
 }
+
+// Export base URL for convenience
+export const API_BASE_URL = API_CONFIG.baseUrl
 
 /**
  * Get the full URL for an API endpoint
