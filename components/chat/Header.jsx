@@ -2,6 +2,7 @@
 import { Asterisk, MoreHorizontal, Menu, ChevronDown } from "lucide-react"
 import { useState } from "react"
 import GhostIconButton from "./GhostIconButton"
+import { ThemeToggle } from "@/components/theme/theme-toggle"
 
 export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen }) {
   const [selectedBot, setSelectedBot] = useState("GPT-5")
@@ -60,6 +61,7 @@ export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen
       </div>
 
       <div className="ml-auto flex items-center gap-2">
+        <ThemeToggle />
         <GhostIconButton label="More">
           <MoreHorizontal className="h-4 w-4" />
         </GhostIconButton>

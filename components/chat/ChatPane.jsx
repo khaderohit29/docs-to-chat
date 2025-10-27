@@ -11,16 +11,17 @@ import { Streamdown } from "streamdown"
 function ThinkingMessage({ onPause }) {
   return (
     <Message role="assistant">
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-1">
-          <div className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.3s]"></div>
-          <div className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.15s]"></div>
-          <div className="h-2 w-2 animate-bounce rounded-full bg-zinc-400"></div>
+      <div className="flex items-center gap-3 min-w-[200px]">
+        <div className="flex items-center gap-1.5">
+          <div className="h-2 w-2 animate-bounce rounded-full bg-blue-500 dark:bg-blue-400 [animation-delay:-0.3s]"></div>
+          <div className="h-2 w-2 animate-bounce rounded-full bg-blue-500 dark:bg-blue-400 [animation-delay:-0.15s]"></div>
+          <div className="h-2 w-2 animate-bounce rounded-full bg-blue-500 dark:bg-blue-400"></div>
         </div>
-        <span className="text-sm text-zinc-500">AI is thinking...</span>
+        <span className="text-sm text-zinc-600 dark:text-zinc-400 font-medium">Thinking...</span>
         <button
           onClick={onPause}
-          className="ml-auto inline-flex items-center gap-1 rounded-full border border-zinc-300 px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+          className="ml-auto inline-flex items-center gap-1 rounded-full border border-zinc-300 px-2.5 py-1 text-xs text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-colors"
+          aria-label="Pause thinking"
         >
           <Square className="h-3 w-3" /> Pause
         </button>
@@ -76,14 +77,15 @@ const ChatPane = forwardRef(function ChatPane(
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col mx-auto">
-      <div className="flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-8">
-        <div className="mb-2 text-3xl font-serif tracking-tight sm:text-4xl md:text-5xl">
-          <span className="block leading-[1.05] font-sans text-2xl">{conversation.title}</span>
-        </div>
-        <div className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
-          Updated {timeAgo(conversation.updatedAt)} · {count} messages
-        </div>
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+        <div className="mx-auto max-w-3xl space-y-5">
+          <div className="mb-2 text-3xl font-serif tracking-tight sm:text-4xl md:text-5xl">
+            <span className="block leading-[1.05] font-sans text-2xl">{conversation.title}</span>
+          </div>
+          <div className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
+            Updated {timeAgo(conversation.updatedAt)} · {count} messages
+          </div>
 
 
         {messages.length === 0 ? (
@@ -154,6 +156,7 @@ const ChatPane = forwardRef(function ChatPane(
             {isThinking && <ThinkingMessage onPause={onPauseThinking} />}
           </>
         )}
+        </div>
       </div>
 
       <Composer
@@ -161,6 +164,10 @@ const ChatPane = forwardRef(function ChatPane(
         onSend={async (text) => {
           if (!text.trim()) return
           setBusy(true)
+          
+          // OPTIMISTIC UI: Add user message immediately
+          await onSend?.(text, null, [])
+          
           setIsThinking(true)
           setThinkingConvId(conversationId)
           
@@ -171,15 +178,15 @@ const ChatPane = forwardRef(function ChatPane(
               limit: 10
             })
             
-            // Pass the AI response and search results to the parent
+            // Add AI response after receiving it
             await onSend?.(
-              text, 
+              null, 
               result.ai_response || "I couldn't find relevant information for your query.",
               result.results || []
             )
           } catch (error) {
             console.error('Search error:', error)
-            await onSend?.(text, "Sorry, I encountered an error while searching. Please try again.", [])
+            await onSend?.(null, "Sorry, I encountered an error while searching. Please try again.", [])
           } finally {
             setBusy(false)
             setIsThinking(false)

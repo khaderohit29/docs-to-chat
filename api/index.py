@@ -53,7 +53,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Configure CORS
+# Configure CORS with optimizations
 allowed_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -61,6 +61,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    max_age=3600,  # Cache preflight requests for 1 hour
 )
 
 # Initialize services
@@ -316,6 +317,8 @@ async def search_documents(request: DocumentSearchRequest) -> DocumentSearchResp
     Args:
         request: Search request with query text and optional filters
     """
+    import asyncio
+    
     try:
         if not request.query or not request.query.strip():
             return DocumentSearchResponse(
@@ -325,13 +328,25 @@ async def search_documents(request: DocumentSearchRequest) -> DocumentSearchResp
                 errors=["Query is required"]
             )
         
-        logger.info(f"Searching documents with query: {request.query}")
+        logger.info(f"Searching documents with query: {request.query[:100]}...")
         
         # Get database pool
         db_pool = await get_db_pool()
         
-        # Search documents
-        results = await document_store_service.search_documents(request, db_pool)
+        # Search documents with timeout
+        try:
+            results = await asyncio.wait_for(
+                document_store_service.search_documents(request, db_pool),
+                timeout=30.0  # 30 second timeout
+            )
+        except asyncio.TimeoutError:
+            logger.error("Document search timed out after 30 seconds")
+            return DocumentSearchResponse(
+                success=False,
+                results=[],
+                total=0,
+                errors=["Search request timed out. Please try again with a simpler query."]
+            )
         
         # Generate AI response from matching chunks
         ai_response = None
@@ -350,14 +365,26 @@ async def search_documents(request: DocumentSearchRequest) -> DocumentSearchResp
                             'similarity_score': chunk.similarity_score or 0
                         })
             
-            # Generate RAG response using Gemini
+            # Generate RAG response using Gemini with timeout
             if chunks_for_rag:
                 logger.info(f"Generating RAG response from {len(chunks_for_rag)} chunks")
-                ai_response, ai_error = generate_rag_response(
-                    query=request.query,
-                    chunks=chunks_for_rag,
-                    max_chunks=5
-                )
+                try:
+                    # Run RAG generation in executor to avoid blocking
+                    loop = asyncio.get_event_loop()
+                    ai_response, ai_error = await asyncio.wait_for(
+                        loop.run_in_executor(
+                            None,
+                            generate_rag_response,
+                            request.query,
+                            chunks_for_rag,
+                            5
+                        ),
+                        timeout=20.0  # 20 second timeout for AI response
+                    )
+                except asyncio.TimeoutError:
+                    logger.warning("RAG generation timed out")
+                    ai_error = "AI response generation timed out"
+                    ai_response = "I found relevant documents but couldn't generate a detailed response in time. Please try again."
                 
                 if ai_error:
                     logger.warning(f"RAG generation error: {ai_error}")

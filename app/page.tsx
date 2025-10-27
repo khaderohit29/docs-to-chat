@@ -2,10 +2,16 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { UploadCloud, MessageCircle } from "lucide-react"
+import { ThemeToggle } from "@/components/theme/theme-toggle"
 
 export default function HomePage() {
   return (
     <main className="min-h-screen">
+      {/* Theme Toggle */}
+      <div className="fixed top-4 right-4 z-50">
+        <ThemeToggle />
+      </div>
+
       <section className="container mx-auto px-6 py-16 md:py-24">
         {/* Header */}
         <header className="text-center max-w-3xl mx-auto">

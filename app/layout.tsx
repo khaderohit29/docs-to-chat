@@ -19,7 +19,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              try {
+                const theme = localStorage.getItem('quantum-theme') || 'system';
+                const actualTheme = theme === 'system'
+                  ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+                  : theme;
+                document.documentElement.classList.add(actualTheme);
+              } catch (e) {}
+            `,
+          }}
+        />
+      </head>
       <body
         className={`${poppins.className} antialiased`}
       >

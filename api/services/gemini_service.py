@@ -305,39 +305,77 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
         if document_description:
             doc_context = f"\n\nDocument Context:\n{document_description}"
         
-        prompt = f"""You are an expert document editor. Your task is to anonymize and restructure the provided text.
+        prompt = f"""You are an expert document editor. Your task is to anonymize and restructure the provided text for hierarchical chunking.
 
-**CRITICAL: DO NOT change, rewrite, or remove ANY content. Preserve ALL original text exactly as written.**
+**CRITICAL RULES:**
+- DO NOT change, rewrite, remove, summarize, or paraphrase ANY content
+- Preserve ALL original text EXACTLY as written (word-for-word, sentence-by-sentence)
+- ONLY add hierarchical structure and anonymize PII
+- Every single sentence from the original must appear in your output
 
-**Instructions:**
+**Task 1: Anonymization (ONLY Changes Allowed)**
+Replace personally identifiable information (PII) with appropriate placeholders:
+- Person names → Generic roles (e.g., "Senior Executive", "Project Manager", "Analyst", "Employee A")
+- Email addresses → "email@company.com"
+- Phone numbers → "+XX XXX XXX XXXX"{category_context}
+- Other PII → Appropriate generic placeholders
 
-1. **Anonymization (ONLY Changes Allowed):**
-   - Replace all person names with generic placeholders (e.g., "Senior Executive", "Manager", "Employee")
-   - Replace email addresses with placeholders (e.g., "email@company.com")
-   - Replace phone numbers with placeholders (e.g., "+XX XXX XXX XXXX"){category_context}
-   - Replace or anonymize any other personally identifiable information (PII)
-   
-2. **Restructuring (Structure ONLY, NO Content Changes):**
-   - Add clear hierarchical headings (##, ###) where they naturally fit the existing content
-   - Group related content under appropriate section headings
-   - Create proper paragraph breaks to improve readability
-   - Organize the existing content into logical sections and subsections
-   - **IMPORTANT:** Keep ALL original sentences, phrases, and information intact
-   - **DO NOT:** Remove, summarize, rephrase, or rewrite any content
-   - **DO NOT:** Change the wording or language of the original text
+**Task 2: Hierarchical Restructuring (Structure ONLY, ZERO Content Changes)**
 
-3. **Quality Guidelines:**
-   - Preserve every sentence and detail from the original text
-   - Keep the exact same meaning, context, and tone
-   - Only modify PII as specified in instruction #1
-   - Only add structural elements (headings, paragraph breaks){doc_context}
+Create a clear document hierarchy optimized for hierarchical chunking:
+
+1. **Add a Document Title (# Level 1 Heading)**
+   - Create ONE main title that describes the entire document
+   - Place it at the very top
+
+2. **Create Main Sections (## Level 2 Headings)**
+   - Identify major topics/themes in the content
+   - Add ## headings for each main section
+   - Examples: "## Executive Summary", "## Project Overview", "## Financial Analysis"
+
+3. **Create Subsections (### Level 3 Headings)**
+   - Within each main section, identify sub-topics
+   - Add ### headings for logical subsections
+   - Examples: "### Budget Breakdown", "### Timeline", "### Risk Factors"
+
+4. **Create Sub-subsections if needed (#### Level 4 Headings)**
+   - For complex sections, add deeper hierarchy
+   - Use #### for detailed breakdowns
+
+5. **Content Organization Rules:**
+   - Place ALL related content directly under the most appropriate heading
+   - Group sentences and paragraphs by topic/theme under their heading
+   - Maintain logical flow from general to specific
+   - Each section should be self-contained with its relevant content
+   - Add blank lines between sections for clarity
+   - **CRITICAL:** Move every sentence to its most relevant heading - don't leave any content orphaned
+
+6. **What You CAN Do:**
+   - Add hierarchical headings (#, ##, ###, ####)
+   - Reorder content to group related information together
+   - Add paragraph breaks for readability
+   - Group related sentences under appropriate headings
+
+7. **What You CANNOT Do:**
+   - Change any words, phrases, or sentences
+   - Remove or summarize any content
+   - Rewrite or paraphrase anything
+   - Add new content or explanations
+   - Change the meaning or tone{doc_context}
+
+**Goal:**
+Create a well-structured hierarchical document where:
+- Content is organized into clear sections and subsections
+- Each heading has all its relevant content grouped underneath
+- The structure enables effective hierarchical chunking
+- Every word from the original text is preserved exactly
 
 **Text to Process:**
 
 {processed_content}
 
 **Output:**
-Return only the anonymized and restructured text without any additional comments or explanations."""
+Return ONLY the anonymized and restructured markdown text. No explanations, no comments, just the restructured document."""
 
         print(f"Sending to LLM for anonymization and restructuring...")
         
@@ -346,8 +384,7 @@ Return only the anonymized and restructured text without any additional comments
             model=settings.GEMINI_MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
-                temperature=0.1,  # Low temperature for consistent results
-                max_output_tokens=8192,
+                temperature=0.1,  
             )
         )
         
@@ -424,22 +461,32 @@ Your task is to transcribe the content from image pages with the highest possibl
 
 * Transcribe all standard text verbatim.
 * Use Markdown headings beginning at level 2 (##) and using lower levels as needed.
-* Do **not** wrap content in ```markdown code blocks.
 
 ### Tables
 
 * Recreate tables using structured Markdown table syntax.
+* If you see a table, you should create a table in the output.
 
 ### Images & Figures
 
-* For relevant images, provide a concise, one-sentence description of their informational content.
+* **Only describe informational images** such as:
+  * Graphs (bar charts, line graphs, pie charts, etc.)
+  * Infographics containing data or key information
+  * Technical diagrams or flowcharts that cannot be easily represented in Mermaid
+  * Data visualizations or scientific illustrations with informational content
+* For these informational images, provide a concise, one-sentence description of the key information they convey.
 * Prefix the description with `Image Description:`.
-* Ignore purely decorative or irrelevant visual elements.
+* **Do NOT generate descriptions for:**
+  * Normal photographs or illustrations
+  * Decorative images or visual elements
+  * Generic stock photos or icons
+  * Images with no relevant or informational content
 
 ### Charts & Diagrams
 
-* Transcribe charts and diagrams using `Mermaid` syntax.
+* For simple charts and diagrams, transcribe them using `Mermaid` syntax when possible.
 * Enclose the Mermaid code in a ```mermaid code block.
+* If a chart is too complex for Mermaid, provide a detailed description instead (follow the Images & Figures guidelines above).
 
 ## Output Format
 
@@ -675,35 +722,27 @@ def generate_rag_response(query: str, chunks: List[Dict[str, Any]], max_chunks: 
         
         context = "\n---\n".join(context_parts)
         
-        prompt = f"""You are a helpful and knowledgeable research assistant.
+        prompt = f"""You are a knowledgeable research assistant with access to relevant document context.
 
 **User Query:**
 {query}
 
-**Available Document Context:**
+**Document Context:**
 {context}
 
 **Instructions:**
 
-1. **Greeting Detection:** If the user is just greeting you (e.g., "hi", "hello", "hey"), respond warmly and offer to help them with their documents.
+Answer the user's query directly based on the provided document context. 
 
-2. **Context Validation:** If the user is asking about specific documents or information:
-   - Only provide answers if relevant context is available in the document excerpts above
-   - If no relevant context is found, politely inform the user that you don't have information to answer their question
+- If the user is greeting you (e.g., "hi", "hello"), respond warmly and briefly offer to help with their questions
+- Provide comprehensive, well-structured answers using information from the documents
+- Write in a natural, conversational tone as if you're directly familiar with the content
+- Do NOT cite document numbers or use phrases like "According to Document 1" or "Based on the provided context"
+- Simply present the information clearly and directly
+- If information is incomplete or missing from the documents, acknowledge it naturally
+- When multiple perspectives exist, explain them without explicitly referencing different sources
 
-3. **Response Style:**
-   - Be descriptive and thorough in your explanations
-   - Provide comprehensive answers with detailed information from the documents
-   - Use natural, conversational language
-   - Do NOT cite or reference document numbers (avoid phrases like "According to Document 1...")
-   - Present information as if you have direct knowledge of it
-
-4. **Quality Guidelines:**
-   - If the documents don't fully answer the query, acknowledge what information is missing
-   - Maintain a professional yet friendly tone
-   - If multiple sources provide different perspectives, explain the different viewpoints descriptively
-
-**Answer:**"""
+**Your Response:**"""
 
         logger.info(f"Generating RAG response for query: {query[:100]}...")
         

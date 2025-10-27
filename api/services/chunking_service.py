@@ -200,7 +200,7 @@ class ChunkingService:
             List of chunk dictionaries
         """
         # Simple chunking strategy: split by paragraphs and group by token count
-        MAX_TOKENS = 1024  # Match the HybridChunker setting
+        MAX_TOKENS = 2048  # Match the HybridChunker setting
         
         paragraphs = text.split('\n\n')
         chunks = []

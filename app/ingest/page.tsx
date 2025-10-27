@@ -19,6 +19,7 @@ import {
 } from "@/components/ingest/api-hooks"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { Jargon, IngestForm } from "@/components/ingest/types"
+import { ThemeToggle } from "@/components/theme/theme-toggle"
 
 export default function IngestPage() {
   const [queryClient] = React.useState(() => new QueryClient())
@@ -229,6 +230,11 @@ export default function IngestPage() {
   return (
     <QueryClientProvider client={queryClient}>
       <main className="min-h-screen bg-background">
+        {/* Theme Toggle */}
+        <div className="fixed top-4 right-4 z-50">
+          <ThemeToggle />
+        </div>
+
         <div className="mx-auto max-w-7xl p-6">
           <Card className="grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden py-0">
             <IngestSidebar
