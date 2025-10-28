@@ -1,15 +1,19 @@
 "use client"
 
 import { useRef, useState, forwardRef, useImperativeHandle, useEffect } from "react"
-import { Send, Loader2, Plus, Mic } from "lucide-react"
+import { Send, Loader2, Plus, Mic, BarChart3, Filter } from "lucide-react"
 import ComposerActionsPopover from "./ComposerActionsPopover"
+import MetadataFilters, { ActiveFilters } from "./MetadataFilters"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cls } from "./utils"
 
-const Composer = forwardRef(function Composer({ onSend, busy, extraContent }, ref) {
+const Composer = forwardRef(function Composer({ onSend, busy, extraContent, filters, onFiltersChange, sqlMode, onSqlModeChange }, ref) {
   const [value, setValue] = useState("")
   const [sending, setSending] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
   const [lineCount, setLineCount] = useState(1)
+  const [showFilters, setShowFilters] = useState(false)
   const inputRef = useRef(null)
 
   useEffect(() => {
@@ -78,6 +82,7 @@ const Composer = forwardRef(function Composer({ onSend, busy, extraContent }, re
       <div className="mx-auto max-w-3xl">
         {extraContent}
       </div>
+      
       <div
         className={cls(
           "mx-auto flex flex-col rounded-2xl border bg-white shadow-sm dark:bg-zinc-950 transition-all duration-200",
@@ -121,6 +126,46 @@ const Composer = forwardRef(function Composer({ onSend, busy, extraContent }, re
           </ComposerActionsPopover>
 
           <div className="flex items-center gap-1 shrink-0">
+            {/* Filters Button */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => setShowFilters(!showFilters)}
+                  className={cls(
+                    "inline-flex items-center justify-center rounded-full p-2 transition-colors",
+                    showFilters 
+                      ? "bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100" 
+                      : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                  )}
+                >
+                  <Filter className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Filters</p>
+              </TooltipContent>
+            </Tooltip>
+
+            {/* Statistics Mode Button */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={onSqlModeChange}
+                  className={cls(
+                    "inline-flex items-center justify-center rounded-full p-2 transition-colors",
+                    sqlMode 
+                      ? "bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100" 
+                      : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                  )}
+                >
+                  <BarChart3 className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{sqlMode ? "Statistics Mode" : "Statistics"}</p>
+              </TooltipContent>
+            </Tooltip>
+
             <button
               className="inline-flex items-center justify-center rounded-full p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300 transition-colors"
               title="Voice input"
@@ -140,6 +185,32 @@ const Composer = forwardRef(function Composer({ onSend, busy, extraContent }, re
           </div>
         </div>
       </div>
+
+      {/* Filters Popover */}
+      {showFilters && (
+        <div className="mx-auto max-w-3xl mt-2">
+          <div className="rounded-lg border bg-white p-3 shadow-sm dark:bg-zinc-900 dark:border-zinc-700">
+            <div className="flex items-center gap-3">
+              <MetadataFilters 
+                filters={filters} 
+                onFiltersChange={onFiltersChange} 
+              />
+              <ActiveFilters 
+                filters={filters}
+                onRemove={(key, value) => {
+                  const newFilters = { ...filters }
+                  if (value === undefined) {
+                    delete newFilters[key]
+                  } else {
+                    newFilters[key] = value
+                  }
+                  onFiltersChange?.(newFilters)
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="mx-auto mt-2 max-w-3xl px-1 text-[11px] text-zinc-500 dark:text-zinc-400">
         Press{" "}
