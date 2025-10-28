@@ -687,78 +687,36 @@ Write a clear, business-focused summary that captures the document's complete es
         print(f"❌ Error generating document description: {e}")
         return "", f"Document description error: {str(e)}"
 
-
-def generate_rag_response(query: str, chunks: List[Dict[str, Any]], max_chunks: int = 5) -> Tuple[str, Optional[str]]:
+def get_gemini_response(prompt: str, temperature: float = 0.7, max_tokens: int = None) -> str:
     """
-    Generate a RAG (Retrieval-Augmented Generation) response using Gemini.
+    Get a simple text response from Gemini
     
     Args:
-        query: User's search query
-        chunks: List of relevant document chunks with metadata
-        max_chunks: Maximum number of chunks to include in context
+        prompt: The prompt to send to Gemini
+        temperature: Temperature for response generation
+        max_tokens: Maximum output tokens
         
     Returns:
-        Tuple of (generated_response, error_message)
+        Generated response text
     """
-    if not chunks:
-        return "No relevant documents found to answer your query.", None
-    
     try:
         client = ensure_gemini_client()
-    except Exception as e:
-        return "", str(e)
-    
-    try:
-        # Prepare context from top chunks
-        context_parts = []
-        for i, chunk in enumerate(chunks[:max_chunks]):
-            doc_name = chunk.get('file_name', 'Unknown Document')
-            chunk_text = chunk.get('enriched_text', chunk.get('chunk_text', ''))
-            similarity = chunk.get('similarity_score', 0)
-            
-            context_parts.append(
-                f"[Document {i+1}: {doc_name} (Relevance: {similarity:.2%})]\n{chunk_text}\n"
-            )
         
-        context = "\n---\n".join(context_parts)
-        
-        prompt = f"""You are a knowledgeable research assistant with access to relevant document context.
-
-**User Query:**
-{query}
-
-**Document Context:**
-{context}
-
-**Instructions:**
-
-Answer the user's query directly based on the provided document context. 
-
-- If the user is greeting you (e.g., "hi", "hello"), respond warmly and briefly offer to help with their questions
-- Provide comprehensive, well-structured answers using information from the documents
-- Write in a natural, conversational tone as if you're directly familiar with the content
-- Do NOT cite document numbers or use phrases like "According to Document 1" or "Based on the provided context"
-- Simply present the information clearly and directly
-- If information is incomplete or missing from the documents, acknowledge it naturally
-- When multiple perspectives exist, explain them without explicitly referencing different sources
-
-**Your Response:**"""
-
-        logger.info(f"Generating RAG response for query: {query[:100]}...")
+        # Use configurable max_tokens if not provided
+        if max_tokens is None:
+            max_tokens = settings.RAG_MAX_OUTPUT_TOKENS
         
         response = client.models.generate_content(
             model=settings.GEMINI_MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
-                temperature=0.2,  # Low temperature for factual responses
-                max_output_tokens=2048,
+                temperature=temperature,
+                max_output_tokens=max_tokens,
             )
         )
         
         if response and response.text:
-            answer = response.text.strip()
-            logger.info(f"RAG response generated ({len(answer)} characters)")
-            return answer, None
+            return response.text.strip()
         
         # Fallback to candidates approach
         if hasattr(response, 'candidates') and response.candidates:
@@ -771,13 +729,11 @@ Answer the user's query directly based on the provided document context.
                             text_parts.append(part.text.strip())
                     
                     if text_parts:
-                        answer = " ".join(text_parts).strip()
-                        logger.info(f"RAG response generated from candidates ({len(answer)} characters)")
-                        return answer, None
+                        return " ".join(text_parts).strip()
         
-        return "", "No valid response received from Gemini for RAG query"
+        return "Unable to generate response"
         
     except Exception as e:
-        logger.error(f"Error generating RAG response: {e}")
-        return "", f"RAG generation error: {str(e)}"
+        logger.error(f"Error getting Gemini response: {e}")
+        return f"Error: {str(e)}"
 

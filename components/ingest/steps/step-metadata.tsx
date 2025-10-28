@@ -20,9 +20,7 @@ import { API_CONFIG } from "@/lib/api-config"
 
 interface MetadataOption {
   id: string
-  label: string
   value: string
-  display_order: number
 }
 
 interface MetadataOptions {
@@ -75,27 +73,27 @@ export function StepMetadata({
   }, [])
 
   const clientCategoryOptions = options.client_category.map((opt) => ({
-    label: opt.label,
+    label: opt.value,
     value: opt.value,
   }))
 
   const consumerSegmentOptions = options.consumer_segment.map((opt) => ({
-    label: opt.label,
+    label: opt.value,
     value: opt.value,
   }))
 
   const methodologyOptions = options.methodology.map((opt) => ({
-    label: opt.label,
+    label: opt.value,
     value: opt.value,
   }))
 
   const studyTypeOptions = options.study_type.map((opt) => ({
-    label: opt.label,
+    label: opt.value,
     value: opt.value,
   }))
 
   const miscTagOptions = options.misc_tag.map((opt) => ({
-    label: opt.label,
+    label: opt.value,
     value: opt.value,
   }))
 

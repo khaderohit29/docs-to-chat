@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Any, List, Optional
 from pydantic import BaseModel, Field
 from enum import Enum
 
@@ -94,12 +94,67 @@ class DocumentSubmitResponse(BaseModel):
 
 
 class DocumentSearchRequest(BaseModel):
-    """Request model for searching documents"""
+    """Request model for searching documents with metadata filters"""
     query: str
     limit: int = Field(default=10, ge=1, le=100)
+    
+    # All metadata filters (matching database schema and frontend usage)
     client_categories: Optional[List[str]] = None
     study_types: Optional[List[str]] = None
-    year_of_study: Optional[str | int] = None  # Accept both string and int
+    research_methodologies: Optional[List[str]] = None
+    consumer_segments: Optional[List[str]] = None
+    miscellaneous_tags: Optional[List[str]] = None
+    study_region: Optional[str] = None
+    anonymized_title: Optional[str] = None
+    status: Optional[str] = None
+    
+    # Year range filters (frontend uses year_from/year_to)
+    year_from: Optional[str | int] = None
+    year_to: Optional[str | int] = None
+    year_of_study: Optional[str | int] = None  # Legacy single year field
+    
+    # Generic filters for future extensibility
+    filters: Optional[dict] = Field(default_factory=dict)
+    
+    # Special flags
+    force_sql_mode: Optional[bool] = None
+    
+    def get_filters(self) -> dict:
+        """Get combined filters from all fields"""
+        combined = dict(self.filters) if self.filters else {}
+        
+        # Add all specific filter fields
+        if self.client_categories:
+            combined['client_categories'] = self.client_categories
+        if self.study_types:
+            combined['study_types'] = self.study_types
+        if self.research_methodologies:
+            combined['research_methodologies'] = self.research_methodologies
+        if self.consumer_segments:
+            combined['consumer_segments'] = self.consumer_segments
+        if self.miscellaneous_tags:
+            combined['miscellaneous_tags'] = self.miscellaneous_tags
+        if self.study_region:
+            combined['study_region'] = self.study_region
+        if self.anonymized_title:
+            combined['anonymized_title'] = self.anonymized_title
+        if self.status:
+            combined['status'] = self.status
+        
+        # Handle year filters (prioritize range over single year)
+        if self.year_from:
+            combined['year_from'] = str(self.year_from)
+        if self.year_to:
+            combined['year_to'] = str(self.year_to)
+        if self.year_of_study and not self.year_from and not self.year_to:
+            # Only use legacy year_of_study if no range is specified
+            combined['year_of_study'] = str(self.year_of_study)
+        
+        # Handle special flags
+        if self.force_sql_mode is not None:
+            combined['force_sql_mode'] = self.force_sql_mode
+        
+        return combined
 
 
 class DocumentChunk(BaseModel):
@@ -119,6 +174,9 @@ class DocumentSearchResult(BaseModel):
     anonymized_title: Optional[str]
     client_categories: Optional[List[str]]
     study_types: Optional[List[str]]
+    research_methodologies: Optional[List[str]] = None
+    consumer_segments: Optional[List[str]] = None
+    miscellaneous_tags: Optional[List[str]] = None
     year_of_study: Optional[str]
     study_region: Optional[str]
     similarity_score: float

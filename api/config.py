@@ -30,6 +30,9 @@ class Settings:
     EMBEDDING_MODEL = "gemini-embedding-001"
     EMBEDDING_DIMENSION = 1536
     
+    # RAG Configuration
+    RAG_MAX_OUTPUT_TOKENS = int(os.getenv("RAG_MAX_OUTPUT_TOKENS", "8192"))
+    
     # Company Categories
     COMPANY_CATEGORIES = [
         "FMCG", "Automotive", "Hospitality", "NGO", "Technology",

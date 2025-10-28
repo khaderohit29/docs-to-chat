@@ -8,11 +8,19 @@
 export const API_CONFIG = {
   baseUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000',
   endpoints: {
+    // Search and Chat
     searchDocuments: '/search-documents',
+    
+    // Document Processing
     submitDocument: '/submit-document',
     extractMetadata: '/extract-metadata',
     anonymize: '/anonymize',
+    
+    // Metadata Management
     metadataOptions: '/metadata-options',
+    
+    // Health Check
+    health: '/health',
   },
   defaultSearchLimit: 10,
   maxSearchLimit: 100,

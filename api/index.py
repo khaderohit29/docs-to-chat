@@ -1,5 +1,6 @@
 from typing import Dict, Any
 import logging
+from datetime import datetime
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -14,13 +15,14 @@ from .models import (
     DocumentSubmitResponse,
     DocumentSearchRequest,
     DocumentSearchResponse,
+    DocumentSearchResult,
     MetadataOptionsResponse,
     CreateMetadataOptionRequest,
     UpdateMetadataOptionRequest,
     MetadataOptionResponse
 )
 from .services.document_service import DocumentService
-from .services.gemini_service import anonymize_content, generate_rag_response
+from .services.gemini_service import anonymize_content
 from .database import get_db_pool, close_db_pool
 from .services.document_store_service import document_store_service
 from .services.metadata_service import metadata_service
@@ -317,12 +319,19 @@ async def submit_document(request: DocumentSubmitRequest) -> DocumentSubmitRespo
 @app.post("/search-documents", response_model=DocumentSearchResponse)
 async def search_documents(request: DocumentSearchRequest) -> DocumentSearchResponse:
     """
-    Search documents using vector similarity search with RAG-based AI response.
+    Search documents using intelligent query routing (vector search or SQL queries).
+    Automatically detects query intent and applies metadata filters.
+    
+    Supported query types:
+    - Vector search: "What are the key findings about consumer behavior?"
+    - SQL/Count queries: "How many research studies were done in 2015-2018 in India?"
     
     Args:
-        request: Search request with query text and optional filters
+        request: Search request with query text and optional metadata filters
     """
     import asyncio
+    from .services.query_engine_service import RouterQueryEngine
+    from .services.embedding_service import EmbeddingService
     
     try:
         if not request.query or not request.query.strip():
@@ -335,75 +344,73 @@ async def search_documents(request: DocumentSearchRequest) -> DocumentSearchResp
         
         logger.info(f"Searching documents with query: {request.query[:100]}...")
         
-        # Get database pool
-        db_pool = await get_db_pool()
+        # Get combined filters
+        filters = request.get_filters()
+        logger.info(f"Applying filters: {filters}")
         
-        # Search documents with timeout
-        try:
-            results = await asyncio.wait_for(
-                document_store_service.search_documents(request, db_pool),
-                timeout=30.0  # 30 second timeout
-            )
-        except asyncio.TimeoutError:
-            logger.error("Document search timed out after 30 seconds")
-            return DocumentSearchResponse(
-                success=False,
-                results=[],
-                total=0,
-                errors=["Search request timed out. Please try again with a simpler query."]
-            )
+        # Initialize services
+        embedding_service = EmbeddingService()
+        router_engine = RouterQueryEngine(embedding_service)
         
-        # Generate AI response from matching chunks
-        ai_response = None
-        ai_error = None
-        
-        if results:
-            # Prepare chunks for RAG
-            chunks_for_rag = []
-            for doc_result in results:
-                if doc_result.matching_chunks:
-                    for chunk in doc_result.matching_chunks:
-                        chunks_for_rag.append({
-                            'file_name': doc_result.file_name,
-                            'enriched_text': chunk.enriched_text,
-                            'chunk_text': chunk.chunk_text,
-                            'similarity_score': chunk.similarity_score or 0
-                        })
-            
-            # Generate RAG response using Gemini with timeout
-            if chunks_for_rag:
-                logger.info(f"Generating RAG response from {len(chunks_for_rag)} chunks")
-                try:
-                    # Run RAG generation in executor to avoid blocking
-                    loop = asyncio.get_event_loop()
-                    ai_response, ai_error = await asyncio.wait_for(
-                        loop.run_in_executor(
-                            None,
-                            generate_rag_response,
-                            request.query,
-                            chunks_for_rag,
-                            5
-                        ),
-                        timeout=20.0  # 20 second timeout for AI response
-                    )
-                except asyncio.TimeoutError:
-                    logger.warning("RAG generation timed out")
-                    ai_error = "AI response generation timed out"
-                    ai_response = "I found relevant documents but couldn't generate a detailed response in time. Please try again."
-                
-                if ai_error:
-                    logger.warning(f"RAG generation error: {ai_error}")
-        
-        errors = [ai_error] if ai_error else []
-        
-        return DocumentSearchResponse(
-            success=True,
-            results=results,
-            total=len(results),
-            ai_response=ai_response,
-            errors=errors
+        # Execute query with timeout
+        loop = asyncio.get_event_loop()
+        result = await asyncio.wait_for(
+            loop.run_in_executor(
+                None,
+                router_engine.query,
+                request.query,
+                filters
+            ),
+            timeout=30.0  # 30 second timeout
         )
         
+        # Format response based on query type
+        if result.get('query_type') == 'sql':
+            # SQL query - return formatted response
+            return DocumentSearchResponse(
+                success=True,
+                results=[],  # SQL queries don't return document results
+                total=result.get('total_count', 0),
+                ai_response=result.get('ai_response'),
+                errors=[]
+            )
+        else:
+            # Vector search - format document results
+            document_results = []
+            for item in result.get('results', []):
+                document_results.append(DocumentSearchResult(
+                    id=item.get('chunk_id', ''),
+                    file_name=item.get('file_name', ''),
+                    anonymized_title=item.get('anonymized_title'),
+                    client_categories=item.get('client_categories'),
+                    study_types=item.get('study_types'),
+                    research_methodologies=item.get('research_methodologies'),
+                    consumer_segments=item.get('consumer_segments'),
+                    miscellaneous_tags=item.get('miscellaneous_tags'),
+                    year_of_study=item.get('year_of_study'),
+                    study_region=item.get('study_region'),
+                    similarity_score=item.get('similarity', 0.0),
+                    snippet=item.get('enriched_text', '')[:500],
+                    created_at=datetime.now().isoformat(),
+                    matching_chunks=None
+                ))
+            
+            return DocumentSearchResponse(
+                success=True,
+                results=document_results,
+                total=result.get('total_results', 0),
+                ai_response=result.get('ai_response'),
+                errors=[]
+            )
+        
+    except asyncio.TimeoutError:
+        logger.error("Document search timed out after 30 seconds")
+        return DocumentSearchResponse(
+            success=False,
+            results=[],
+            total=0,
+            errors=["Search request timed out. Please try again with a simpler query."]
+        )
     except Exception as e:
         logger.exception("Error searching documents")
         return DocumentSearchResponse(
@@ -422,6 +429,20 @@ async def get_metadata_options() -> MetadataOptionsResponse:
     try:
         db_pool = await get_db_pool()
         options = await metadata_service.get_all_options(db_pool)
+        
+        # Also fetch unique study regions from documents
+        async with db_pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("""
+                    SELECT DISTINCT study_region 
+                    FROM documents 
+                    WHERE study_region IS NOT NULL AND study_region != ''
+                    ORDER BY study_region
+                """)
+                regions = [row[0] for row in await cur.fetchall()]
+        
+        # Add study regions to options
+        options['study_regions'] = regions
         
         return MetadataOptionsResponse(
             success=True,
@@ -460,6 +481,8 @@ async def get_metadata_options_by_category(category: str) -> Dict[str, Any]:
             "options": [],
             "errors": [str(e)]
         }
+
+
 
 
 @app.post("/metadata-options", response_model=MetadataOptionResponse)

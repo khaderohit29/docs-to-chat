@@ -21,7 +21,7 @@ class MetadataService:
             async with db_pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute("""
-                        SELECT id, category, value
+                        SELECT id, category, value, is_active
                         FROM metadata_options
                         WHERE is_active = true
                         ORDER BY category, value
@@ -42,7 +42,8 @@ class MetadataService:
                     if category in result:
                         result[category].append({
                             'id': str(row[0]),  # id column
-                            'value': row[2]  # value column
+                            'value': row[2],  # value column
+                            'is_active': row[3]  # is_active column
                         })
                 
                 return result

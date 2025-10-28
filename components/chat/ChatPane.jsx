@@ -1,9 +1,11 @@
 "use client"
 
 import { useState, forwardRef, useImperativeHandle, useRef } from "react"
-import { Pencil, RefreshCw, Check, X, Square } from "lucide-react"
+import { Pencil, RefreshCw, Check, X, Square, BarChart3 } from "lucide-react"
 import Message from "./Message"
 import Composer from "./Composer"
+import MetadataFilters, { ActiveFilters } from "./MetadataFilters"
+import { Button } from "@/components/ui/button"
 import { cls, timeAgo } from "./utils"
 import { useSearchDocuments } from "../../app/chat/hooks"
 import { Streamdown } from "streamdown"
@@ -37,6 +39,8 @@ const ChatPane = forwardRef(function ChatPane(
   const [editingId, setEditingId] = useState(null)
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
+  const [metadataFilters, setMetadataFilters] = useState({})
+  const [sqlMode, setSqlMode] = useState(false)
   const composerRef = useRef(null)
   
   const searchDocuments = useSearchDocuments()
@@ -172,10 +176,11 @@ const ChatPane = forwardRef(function ChatPane(
           setThinkingConvId(conversationId)
           
           try {
-            // Search documents and get AI response
+            // Search documents and get AI response with metadata filters
             const result = await searchDocuments.mutateAsync({
               query: text,
-              limit: 10
+              limit: 10,
+              filters: { ...metadataFilters, force_sql_mode: sqlMode }
             })
             
             // Add AI response after receiving it
@@ -194,6 +199,42 @@ const ChatPane = forwardRef(function ChatPane(
           }
         }}
         busy={busy}
+        extraContent={
+          <div className="mb-3">
+            <div className="flex items-center gap-2 mb-2">
+              <MetadataFilters 
+                filters={metadataFilters} 
+                onFiltersChange={setMetadataFilters} 
+              />
+              <Button
+                variant={sqlMode ? "default" : "outline"}
+                size="sm"
+                onClick={() => setSqlMode(!sqlMode)}
+                className="gap-2 text-xs h-8"
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+                {sqlMode ? "Statistics Mode" : "Statistics"}
+              </Button>
+            </div>
+            {sqlMode && (
+              <div className="mb-2 text-xs text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30 px-3 py-1.5 rounded-md">
+                📊 Statistics mode enabled - queries will return counts and aggregations
+              </div>
+            )}
+            <ActiveFilters 
+              filters={metadataFilters}
+              onRemove={(key, value) => {
+                const newFilters = { ...metadataFilters }
+                if (value === undefined) {
+                  delete newFilters[key]
+                } else {
+                  newFilters[key] = value
+                }
+                setMetadataFilters(newFilters)
+              }}
+            />
+          </div>
+        }
       />
     </div>
   )

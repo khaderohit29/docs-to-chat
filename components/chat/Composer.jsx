@@ -5,7 +5,7 @@ import { Send, Loader2, Plus, Mic } from "lucide-react"
 import ComposerActionsPopover from "./ComposerActionsPopover"
 import { cls } from "./utils"
 
-const Composer = forwardRef(function Composer({ onSend, busy }, ref) {
+const Composer = forwardRef(function Composer({ onSend, busy, extraContent }, ref) {
   const [value, setValue] = useState("")
   const [sending, setSending] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
@@ -75,6 +75,9 @@ const Composer = forwardRef(function Composer({ onSend, busy }, ref) {
 
   return (
     <div className="border-t border-zinc-200/60 p-4 dark:border-zinc-800">
+      <div className="mx-auto max-w-3xl">
+        {extraContent}
+      </div>
       <div
         className={cls(
           "mx-auto flex flex-col rounded-2xl border bg-white shadow-sm dark:bg-zinc-950 transition-all duration-200",

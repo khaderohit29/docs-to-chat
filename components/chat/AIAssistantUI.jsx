@@ -122,7 +122,6 @@ export default function AIAssistantUI() {
   const sendMessage = useCallback((convId, content, aiResponse, searchResults) => {
     const now = new Date().toISOString()
 
-    // Handle user message (optimistic UI)
     if (content && content.trim()) {
       const userMsg = { id: Math.random().toString(36).slice(2), role: "user", content, createdAt: now }
 
