@@ -69,7 +69,7 @@ class MetadataFilterBuilder:
         if 'year_from' in filters and filters['year_from'] and str(filters['year_from']).strip():
             try:
                 year_from = int(str(filters['year_from']).strip())
-                conditions.append(f"year_of_study >= %s")
+                conditions.append(f"CAST(year_of_study AS INTEGER) >= %s")
                 params.append(year_from)
             except (ValueError, TypeError) as e:
                 logger.warning(f"Invalid year_from value: {filters['year_from']}, error: {e}")
@@ -77,7 +77,7 @@ class MetadataFilterBuilder:
         if 'year_to' in filters and filters['year_to'] and str(filters['year_to']).strip():
             try:
                 year_to = int(str(filters['year_to']).strip())
-                conditions.append(f"year_of_study <= %s")
+                conditions.append(f"CAST(year_of_study AS INTEGER) <= %s")
                 params.append(year_to)
             except (ValueError, TypeError) as e:
                 logger.warning(f"Invalid year_to value: {filters['year_to']}, error: {e}")
@@ -180,7 +180,7 @@ class SQLQueryEngine:
                                 FROM documents
                                 WHERE {where_clause}
                                 GROUP BY year_of_study
-                                ORDER BY year_of_study
+                                ORDER BY CAST(year_of_study AS INTEGER)
                             """
                             cur.execute(sql, params)
                             result['by_year'] = [
