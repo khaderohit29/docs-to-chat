@@ -1,7 +1,8 @@
 """
-Database Connection Manager for psycopg3
+Database Connection Manager for psycopg3 (Sync Operations)
 
-Provides a connection pool and sync connection management.
+Optimized for Neon Postgres with proper SSL and connection handling.
+Note: Most operations use async connections via database.py
 """
 
 import logging
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 class DatabaseConnectionManager:
-    """Manages database connections for sync operations"""
+    """Manages synchronous database connections for Neon (used for blocking operations)"""
     
     _instance: Optional['DatabaseConnectionManager'] = None
     _connection_string: Optional[str] = None
@@ -29,9 +30,11 @@ class DatabaseConnectionManager:
         return cls._instance
     
     def _initialize(self):
-        """Initialize the connection string"""
+        """Initialize the connection string for Neon"""
         self._connection_string = settings.DATABASE_URL
-        logger.info(f"Database connection manager initialized with URL: {settings.DATABASE_URL.split('@')[1] if '@' in settings.DATABASE_URL else 'local'}")
+        # Extract hostname for safe logging (hide credentials)
+        safe_url = settings.DATABASE_URL.split('@')[1] if '@' in settings.DATABASE_URL else 'neon.tech'
+        logger.info(f"✓ Sync connection manager initialized for Neon: {safe_url}")
     
     @contextmanager
     def get_connection(self, row_factory=dict_row):

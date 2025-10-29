@@ -12,23 +12,43 @@ Your Quantum application has been upgraded with:
 
 ## 🚀 Getting Started
 
-### 1. Start the Backend (Python)
+### Prerequisites
+
+Before starting, ensure you have:
+1. **Neon Project** - Create one at [console.neon.tech](https://console.neon.tech/)
+2. **DATABASE_URI** - Add your Neon connection string to `api/.env`
+3. **Gemini API Key** - Get from [AI Studio](https://aistudio.google.com/app/apikey)
+
+### 1. Set Up Neon Database
 
 ```bash
 cd api
-# Activate virtual environment
-# On Windows:
-.venv\Scripts\activate
-# On Unix/MacOS:
-source .venv/bin/activate
 
-# Run the server
-python -m uvicorn api.index:app --reload --host 0.0.0.0 --port 8000
+# Copy and edit .env with your Neon credentials
+# Set DATABASE_URI=postgresql://user:password@ep-xxx.neon.tech/quantum?sslmode=require
+# Set GOOGLE_API_KEY=your_key_here
+
+# Run one-time database migration
+python migrate_to_neon.py
+```
+
+This will create all tables and indexes in your Neon database.
+
+### 2. Start the Backend (Python)
+
+```bash
+cd api
+
+# If using uv (recommended)
+uv run python run.py
+
+# Or with standard Python
+python run.py
 ```
 
 Backend will be available at: `http://localhost:8000`
 
-### 2. Start the Frontend (Next.js)
+### 3. Start the Frontend (Next.js)
 
 ```bash
 # In the project root
@@ -112,21 +132,31 @@ The theme toggle button (☀️/🌙) is available in:
 
 ### Environment Variables
 
-Create a `.env` file in the `api` directory:
+Your `api/.env` file should contain:
 
 ```env
-# Required
-GOOGLE_API_KEY=your_gemini_api_key_here
+# Neon Database Connection (REQUIRED)
+# Get from: https://console.neon.tech/ -> Your Project -> Connection Details
+DATABASE_URI=postgresql://user:password@ep-xxx-xxx.region.aws.neon.tech/quantum?sslmode=require
 
-# Database (adjust as needed)
-DATABASE_URL=postgresql://quantum_user:quantum_pass@localhost:5432/quantum
+# Google Gemini API Key (REQUIRED)
+# Get from: https://aistudio.google.com/app/apikey
+GOOGLE_API_KEY=your_gemini_api_key_here
 
 # CORS (adjust for production)
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 
-# Optional
-GEMINI_MODEL=gemini-2.5-flash
+# Server Configuration
 PORT=8000
+GEMINI_MODEL=gemini-2.5-flash
+
+# Document Processing
+MAX_IMAGE_SIDE_PX=1600
+PDF_DPI=200
+MAX_PAGES_TO_PROCESS=2
+
+# RAG Configuration
+RAG_MAX_OUTPUT_TOKENS=8192
 ```
 
 ### Frontend API Configuration
@@ -164,9 +194,11 @@ Adjust animation timings in:
 - Check network tab for failed requests
 
 ### Database Connection Issues?
-- Ensure PostgreSQL is running
-- Verify database credentials in `.env`
-- Check database exists and pgvector extension is installed
+- Verify DATABASE_URI in `api/.env` is correct
+- Ensure your Neon project is active (not suspended)
+- Check connection string includes `?sslmode=require`
+- Enable pgvector extension in Neon Console -> Extensions
+- Run migration: `cd api && python migrate_to_neon.py`
 
 ### Gemini API Errors?
 - Verify your `GOOGLE_API_KEY` is valid

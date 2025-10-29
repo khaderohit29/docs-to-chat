@@ -2,11 +2,12 @@
 
 ## Prerequisites
 
-- **Python**: 3.11 or higher
+- **Python**: 3.11 or higher (3.13+ recommended)
 - **Node.js**: 18.x or higher
-- **PostgreSQL**: 16.x or higher
+- **Neon Account**: Sign up at [console.neon.tech](https://console.neon.tech/)
 - **Git**: Latest version
 - **Google Gemini API Key**: Get from [AI Studio](https://aistudio.google.com/app/apikey)
+- **uv**: (Optional) Fast Python package manager - [Install uv](https://docs.astral.sh/uv/)
 
 ## Quick Start
 
@@ -15,30 +16,37 @@
 git clone <repo-url>
 cd quantum
 
-# Setup backend
+# Setup backend with uv (recommended)
 cd api
+uv sync  # Installs all dependencies in virtual environment
+
+# Or with standard Python
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -e .
+
+# Configure environment
+# Edit api/.env with your Neon credentials:
+# DATABASE_URI=postgresql://user:pass@ep-xxx.neon.tech/quantum?sslmode=require
+# GOOGLE_API_KEY=your_key_here
+
+# Run one-time database migration
+python migrate_to_neon.py
 
 # Setup frontend
 cd ..
 npm install
 
-# Configure environment
-cp api/.env.example api/.env
-cp .env.example .env.local
-
 # Start services
-docker-compose up -d  # PostgreSQL
-cd api && python run.py  # Backend
-npm run dev  # Frontend
+cd api && uv run python run.py  # Backend (or: python run.py)
+npm run dev  # Frontend (from project root)
 ```
 
 Access:
 - Frontend: http://localhost:3000
 - Backend API: http://localhost:8000
 - API Docs: http://localhost:8000/docs
+- Neon Console: https://console.neon.tech/
 
 ---
 
@@ -60,72 +68,83 @@ source .venv/bin/activate
 
 ### 2. Install Dependencies
 
+**Using uv (Recommended - Fast!):**
 ```bash
-pip install -r requirements.txt
+uv sync
+```
+
+**Using pip:**
+```bash
+pip install -e .
 ```
 
 **Key Dependencies:**
 - `fastapi` - Web framework
 - `uvicorn` - ASGI server
-- `psycopg[binary]` - PostgreSQL driver
-- `psycopg-pool` - Connection pooling
+- `psycopg[binary,pool]` - PostgreSQL async driver with connection pooling
 - `google-genai` - Gemini AI SDK
 - `sentence-transformers` - Embeddings
 - `docling` - Document processing
 - `python-multipart` - File uploads
 - `pydantic` - Data validation
 
-### 3. Setup PostgreSQL
+### 3. Setup Neon Database
 
-**Option A: Docker (Recommended)**
+**Step 1: Create Neon Project**
 
-```bash
-# From project root
-docker-compose up -d
+1. Go to [console.neon.tech](https://console.neon.tech/)
+2. Click "Create Project"
+3. Name it `quantum`
+4. Select your region
+5. Click "Create Project"
 
-# Verify
-docker ps
-```
+**Step 2: Enable pgvector Extension**
 
-**Option B: Local Installation**
+1. In Neon Console, go to your project
+2. Navigate to **Extensions** tab
+3. Enable **pgvector** extension
+4. Click "Enable"
 
-Install PostgreSQL 16+, then:
+**Step 3: Get Connection String**
 
-```sql
-CREATE DATABASE quantum;
-CREATE USER quantum_user WITH PASSWORD 'quantum_pass';
-GRANT ALL PRIVILEGES ON DATABASE quantum TO quantum_user;
-
--- Enable pgvector extension
-\c quantum
-CREATE EXTENSION vector;
-```
+1. In Neon Console, click **Connection Details**
+2. Copy the connection string
+3. Format: `postgresql://user:password@ep-xxx.region.aws.neon.tech/neondb?sslmode=require`
 
 ### 4. Initialize Database
 
-```bash
-# Run initialization script
-psql -U quantum_user -d quantum -f init.sql
+Run the one-time migration script:
 
-# Or connect and run manually
-\i init.sql
+```bash
+cd api
+python migrate_to_neon.py
 ```
 
+This will:
+- ✓ Verify connection to Neon
+- ✓ Check pgvector extension
+- ✓ Create tables (documents, document_chunks, metadata_options)
+- ✓ Create indexes for performance
+- ✓ Insert default metadata options
+
 **Schema Created:**
-- `documents` table
-- `document_chunks` table
-- Indexes for performance
+- `documents` - Main document metadata
+- `document_chunks` - Chunked text with vector embeddings
+- `metadata_options` - Dynamic metadata categories
+- Indexes for vector search and filtering
 
 ### 5. Configure Environment
 
 Create `api/.env`:
 
 ```bash
-# Required
-GOOGLE_API_KEY=your_gemini_api_key_here
+# Neon Database (REQUIRED)
+# Get from Neon Console -> Connection Details
+# MUST include ?sslmode=require
+DATABASE_URI=postgresql://user:password@ep-xxx-xxx.region.aws.neon.tech/quantum?sslmode=require
 
-# Database
-DATABASE_URL=postgresql://quantum_user:quantum_pass@localhost:5432/quantum
+# Google Gemini API (REQUIRED)
+GOOGLE_API_KEY=your_gemini_api_key_here
 
 # CORS
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
@@ -135,12 +154,14 @@ PORT=8000
 
 # AI Models
 GEMINI_MODEL=gemini-2.5-flash
-EMBEDDING_MODEL=BAAI/bge-base-en-v1.5
 
-# Processing
+# Document Processing
 MAX_IMAGE_SIDE_PX=1600
 PDF_DPI=200
 MAX_PAGES_TO_PROCESS=2
+
+# RAG Configuration
+RAG_MAX_OUTPUT_TOKENS=8192
 ```
 
 **Get Gemini API Key:**
@@ -148,18 +169,28 @@ MAX_PAGES_TO_PROCESS=2
 2. Click "Create API Key"
 3. Copy key to `.env`
 
+**Important Notes:**
+- Use `DATABASE_URI` (not `DATABASE_URL`)
+- Connection string MUST include `?sslmode=require`
+- Neon automatically manages SSL/TLS certificates
+
 ### 6. Start Backend
 
 ```bash
 cd api
+
+# With uv (recommended)
+uv run python run.py
+
+# Or with standard Python
 python run.py
 ```
 
-**Output:**
+**Expected Output:**
 ```
 INFO:     Started server process [12345]
 INFO:     Waiting for application startup.
-INFO:     Database connection pool initialized
+✓ Neon database connection pool initialized successfully
 INFO:     Application startup complete.
 INFO:     Uvicorn running on http://localhost:8000
 ```
@@ -169,6 +200,11 @@ INFO:     Uvicorn running on http://localhost:8000
 curl http://localhost:8000/health
 # {"status":"ok","version":"3.0.0"}
 ```
+
+**Common Issues:**
+- If you see "pgvector extension not found" - Enable it in Neon Console
+- If connection fails - Check DATABASE_URI includes `?sslmode=require`
+- If "database not found" - Run `python migrate_to_neon.py` first
 
 ---
 
@@ -227,24 +263,33 @@ Open http://localhost:3000 in browser
 cd api
 
 # Install production dependencies
-pip install -r requirements.txt
+uv sync --no-dev  # or: pip install -e .
 
 # Use production ASGI server
-gunicorn api.index:app \
-  --workers 4 \
-  --worker-class uvicorn.workers.UvicornWorker \
-  --bind 0.0.0.0:8000 \
-  --timeout 120 \
-  --access-logfile - \
-  --error-logfile -
+uvicorn api.index:app \
+  --host 0.0.0.0 \
+  --port 8000 \
+  --workers 2 \
+  --timeout-keep-alive 30
 ```
 
 **Environment Variables:**
 ```bash
-DATABASE_URL=postgresql://user:pass@db-host:5432/quantum
+# Neon Production Database
+DATABASE_URI=postgresql://user:pass@ep-xxx.neon.tech/quantum?sslmode=require
+
+# Production CORS
 CORS_ORIGINS=https://yourdomain.com
+
+# API Keys
 GOOGLE_API_KEY=your_production_key
 ```
+
+**Neon Production Tips:**
+- Use [Neon's connection pooling](https://neon.tech/docs/connect/connection-pooling)
+- Enable [autoscaling](https://neon.tech/docs/introduction/autoscaling) for traffic spikes
+- Set up [read replicas](https://neon.tech/docs/introduction/read-replicas) for better performance
+- Configure [automated backups](https://neon.tech/docs/introduction/backups)
 
 ### Frontend Production
 
@@ -269,62 +314,55 @@ NEXT_PUBLIC_API_URL=https://api.yourdomain.com
 
 ---
 
-## Docker Deployment
+## Deployment Platforms
 
-### Full Stack with Docker Compose
+### Recommended Stack
 
-Create `docker-compose.prod.yml`:
+**Backend:** Railway, Render, or Fly.io
+- Deploy FastAPI app with Neon connection
+- No database container needed (use Neon cloud)
+- Automatic scaling and monitoring
 
-```yaml
-version: '3.8'
+**Frontend:** Vercel or Netlify  
+- One-click Next.js deployment
+- Edge functions for optimal performance
+- Automatic HTTPS
 
-services:
-  postgres:
-    image: pgvector/pgvector:pg16
-    environment:
-      POSTGRES_DB: quantum
-      POSTGRES_USER: quantum_user
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
-    ports:
-      - "5432:5432"
-    restart: unless-stopped
+**Database:** Neon (Already cloud-based!)
+- Serverless Postgres with autoscaling
+- Automatic backups and point-in-time recovery
+- Built-in connection pooling
 
-  api:
-    build:
-      context: ./api
-      dockerfile: Dockerfile
-    environment:
-      DATABASE_URL: postgresql://quantum_user:${DB_PASSWORD}@postgres:5432/quantum
-      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
-      CORS_ORIGINS: ${FRONTEND_URL}
-    depends_on:
-      - postgres
-    ports:
-      - "8000:8000"
-    restart: unless-stopped
+### Example: Railway Deployment
 
-  frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    environment:
-      NEXT_PUBLIC_API_URL: ${API_URL}
-    depends_on:
-      - api
-    ports:
-      - "3000:3000"
-    restart: unless-stopped
+```bash
+# Install Railway CLI
+npm install -g @railway/cli
 
-volumes:
-  postgres_data:
+# Login and create project
+railway login
+railway init
+
+# Deploy backend
+cd api
+railway up
+
+# Set environment variables in Railway dashboard
+# DATABASE_URI=your_neon_connection_string
+# GOOGLE_API_KEY=your_key
 ```
 
-**Deploy:**
+### Example: Vercel Deployment (Frontend)
+
 ```bash
-docker-compose -f docker-compose.prod.yml up -d
+# Install Vercel CLI
+npm install -g vercel
+
+# Deploy from project root
+vercel
+
+# Set environment variable
+# NEXT_PUBLIC_API_URL=https://your-api-url.railway.app
 ```
 
 ---
@@ -344,13 +382,28 @@ cat api/.env | grep GOOGLE_API_KEY
 
 **"Failed to connect to database"**
 ```bash
-# Check PostgreSQL is running
-docker ps | grep postgres
+# Check DATABASE_URI is set correctly
+cat api/.env | grep DATABASE_URI
 
-# Test connection
-psql -U quantum_user -d quantum -h localhost
+# Verify Neon project is active
+# Go to: https://console.neon.tech/
 
-# Check DATABASE_URL in .env
+# Test connection with psql
+psql "your-neon-connection-string"
+
+# Common issues:
+# - Missing ?sslmode=require in connection string
+# - Neon project suspended (free tier inactivity)
+# - Incorrect credentials
+```
+
+**"pgvector extension not found"**
+```bash
+# Enable in Neon Console:
+# 1. Go to https://console.neon.tech/
+# 2. Select your project
+# 3. Click "Extensions" tab
+# 4. Enable "pgvector"
 ```
 
 **"Failed to load embedding model"**
@@ -384,21 +437,28 @@ npm install
 
 ### Database Issues
 
-**"Extension 'vector' does not exist"**
-```sql
--- Connect as superuser
-psql -U postgres
+**"Migration failed" or "Tables not created"**
+```bash
+# Re-run migration script
+cd api
+python migrate_to_neon.py
 
--- Install extension
-\c quantum
-CREATE EXTENSION vector;
+# Check tables exist
+psql "your-neon-connection-string" -c "\dt"
+
+# Expected tables:
+# - documents
+# - document_chunks
+# - metadata_options
 ```
 
-**"Permission denied for table documents"**
-```sql
--- Grant permissions
-GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO quantum_user;
-GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO quantum_user;
+**"Connection timeout"**
+```bash
+# Neon may sleep after inactivity (free tier)
+# First request wakes it up (takes ~1-2 seconds)
+# Subsequent requests are fast
+
+# Solution: Use paid tier for always-active compute
 ```
 
 ---

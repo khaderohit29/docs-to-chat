@@ -11,11 +11,15 @@ class Settings:
     # CORS Configuration
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
     
-    # Database Configuration
-    DATABASE_URL = os.getenv(
-        "DATABASE_URL", 
-        "postgresql://quantum_user:quantum_pass@localhost:5432/quantum"
-    )
+    # Neon Database Configuration
+    # Neon requires SSL connection - ensure your connection string includes sslmode=require
+    DATABASE_URL = os.getenv("DATABASE_URI") or os.getenv("DATABASE_URL")
+    
+    if not DATABASE_URL:
+        raise ValueError(
+            "DATABASE_URI must be set in .env file. "
+            "Get your Neon connection string from: https://console.neon.tech/"
+        )
     
     # Gemini Configuration
     GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")

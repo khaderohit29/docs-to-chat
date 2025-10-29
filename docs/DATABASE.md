@@ -2,18 +2,46 @@
 
 ## Overview
 
-Quantum uses PostgreSQL 16+ with the pgvector extension for vector similarity search.
+Quantum uses **[Neon Serverless Postgres](https://neon.tech)** with the pgvector extension for vector similarity search.
+
+### Why Neon?
+
+- **Serverless** - Automatically scales compute based on load
+- **pgvector Native** - Built-in support for vector embeddings
+- **Instant Setup** - No infrastructure management required
+- **Autoscaling** - Handles traffic spikes automatically
+- **Point-in-Time Recovery** - Built-in backups and rollbacks
+- **Connection Pooling** - Efficient connection management at the platform level
+
+### Connection Details
+
+```bash
+# Connection String Format
+DATABASE_URI=postgresql://user:password@ep-xxx.region.aws.neon.tech/quantum?sslmode=require
+
+# SSL is required for Neon connections
+# Connection pooling is handled by Neon automatically
+```
 
 ## Extensions
+
+**pgvector** (Required - Enable in Neon Console)
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
-**pgvector** enables:
-- Storage of high-dimensional vectors
+**Enable in Neon Console:**
+1. Go to https://console.neon.tech/
+2. Select your project
+3. Navigate to **Extensions** tab
+4. Enable **pgvector**
+
+**Capabilities:**
+- Storage of high-dimensional vectors (up to 16,000 dimensions)
 - Cosine similarity search using `<=>` operator
-- Efficient indexing with IVFFlat/HNSW
+- Efficient indexing with IVFFlat and HNSW
+- Optimized for RAG (Retrieval-Augmented Generation) applications
 
 ---
 
