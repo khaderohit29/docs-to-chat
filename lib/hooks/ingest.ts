@@ -1,69 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getApiUrl } from '@/lib/api-config'
+import type {
+  AnonymizeRequest,
+  AnonymizeResponse,
+  DocumentSubmitRequest,
+  DocumentSubmitResponse,
+  ExtractMetadataResponse,
+  MetadataOptionsResponse,
+} from '@/lib/types/api'
+
+// Re-export types for convenience
+export type {
+  AnonymizeRequest,
+  AnonymizeResponse,
+  DocumentSubmitRequest,
+  DocumentSubmitResponse,
+  ExtractMetadataResponse,
+} from '@/lib/types/api'
 
 // ============================================================================
-// TYPES
+// FILE UPLOAD TYPES
 // ============================================================================
 
 export interface ExtractMetadataRequest {
   file: File
-}
-
-export interface ExtractMetadataResponse {
-  filename: string
-  file_type: string
-  processing_method: string
-  use_gemini: boolean
-  pages: Array<{ page_number: number; description: string }>
-  combined_text: string
-  metadata: {
-    title?: string
-    region?: string
-    year?: string
-    company_name?: string
-    company_category?: string
-  }
-  errors?: string[]
-  description_job_id?: string
-}
-
-export interface AnonymizeRequest {
-  content: string
-  client_category?: string
-  jargons?: Array<{ jargon: string; replacement: string }>
-  document_description?: string
-}
-
-export interface AnonymizeResponse {
-  anonymized_content: string
-  success: boolean
-  errors?: string[]
-}
-
-export interface DocumentSubmitRequest {
-  file_name: string
-  file_type?: string
-  file_size?: number
-  processing_method?: string
-  anonymized_title?: string
-  year_of_study?: string
-  study_region?: string
-  status?: string
-  client_categories?: string[]
-  study_types?: string[]
-  research_methodologies?: string[]
-  consumer_segments?: string[]
-  miscellaneous_tags?: string[]
-  anonymized_text: string
-  document_description?: string
-  jargons?: Array<{ jargon: string; replacement: string }>
-}
-
-export interface DocumentSubmitResponse {
-  success: boolean
-  document_id?: string
-  message: string
-  errors?: string[]
 }
 
 // ============================================================================
@@ -154,18 +114,7 @@ export function useSubmitDocument() {
  * Hook to fetch metadata options for ingest form
  */
 export function useIngestMetadataOptions() {
-  return useQuery<{
-    success: boolean
-    options: {
-      client_category?: Array<{ id: string; value: string }>
-      consumer_segment?: Array<{ id: string; value: string }>
-      methodology?: Array<{ id: string; value: string }>
-      study_type?: Array<{ id: string; value: string }>
-      misc_tag?: Array<{ id: string; value: string }>
-      study_regions?: string[]
-    }
-    errors?: string[]
-  }, Error>({
+  return useQuery<MetadataOptionsResponse, Error>({
     queryKey: ingestQueryKeys.metadataOptions,
     queryFn: async () => {
       const response = await fetch(getApiUrl('metadataOptions'))

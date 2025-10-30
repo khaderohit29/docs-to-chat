@@ -4,7 +4,8 @@ Unified document service that routes to appropriate processing method based on f
 import logging
 from typing import Tuple, List
 
-from ..models import Metadata, PageResult, FileType, ProcessingMethod
+from api.schemas.api import ExtractedMetadata as Metadata, PageInfo as PageResult
+from api.enums import FileType, ProcessingMethod
 from .image_document_service import ImageDocumentService
 from .docling_service import DoclingService
 from .gemini_service import extract_metadata_from_text

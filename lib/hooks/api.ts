@@ -1,159 +1,48 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getApiUrl } from '@/lib/api-config'
+import type {
+  AnonymizeRequest,
+  AnonymizeResponse,
+  CreateMetadataOptionRequest,
+  DocumentSearchRequest,
+  DocumentSearchResponse,
+  DocumentSubmitRequest,
+  DocumentSubmitResponse,
+  ExtractMetadataResponse,
+  HealthResponse,
+  MetadataOptionResponse,
+  MetadataOptionsResponse,
+  UpdateMetadataOptionRequest,
+} from '@/lib/types/api'
+
+// Re-export all imported types for convenience
+export type {
+  AnonymizeRequest,
+  AnonymizeResponse,
+  CreateMetadataOptionRequest,
+  DocumentSearchRequest,
+  DocumentSearchResponse,
+  DocumentSubmitRequest,
+  DocumentSubmitResponse,
+  ExtractMetadataResponse,
+  HealthResponse,
+  MetadataOptionResponse,
+  MetadataOptionsResponse,
+  UpdateMetadataOptionRequest,
+}
+
+// Re-export additional types from centralized location
+export type {
+  DocumentSearchResult,
+  MetadataOption,
+} from '@/lib/types/api'
 
 // ============================================================================
-// TYPES
+// FILE UPLOAD TYPES
 // ============================================================================
-
-export interface DocumentChunk {
-  id: string
-  document_id: string
-  chunk_index: number
-  chunk_text: string
-  enriched_text: string
-  similarity_score?: number
-}
-
-export interface DocumentSearchResult {
-  id: string
-  file_name: string
-  anonymized_title?: string
-  client_categories?: string[]
-  study_types?: string[]
-  research_methodologies?: string[]
-  consumer_segments?: string[]
-  miscellaneous_tags?: string[]
-  year_of_study?: string
-  study_region?: string
-  similarity_score: number
-  snippet: string
-  created_at: string
-  total_chunks?: number
-  matching_chunks?: DocumentChunk[]
-}
-
-export interface DocumentSearchRequest {
-  query: string
-  limit?: number
-  filters?: Record<string, any>
-  // All metadata filters (matching backend expectations)
-  client_categories?: string[]
-  study_types?: string[]
-  research_methodologies?: string[]
-  consumer_segments?: string[]
-  miscellaneous_tags?: string[]
-  study_region?: string
-  anonymized_title?: string
-  status?: string
-  year_from?: string | number
-  year_to?: string | number
-  year_of_study?: string | number
-  force_sql_mode?: boolean
-}
-
-export interface DocumentSearchResponse {
-  success: boolean
-  results: DocumentSearchResult[]
-  total: number
-  ai_response?: string
-  errors?: string[]
-}
-
-export interface MetadataOption {
-  id: string
-  value: string
-  is_active?: boolean
-}
-
-export interface MetadataOptionsResponse {
-  success: boolean
-  options: {
-    client_category?: MetadataOption[]
-    consumer_segment?: MetadataOption[]
-    methodology?: MetadataOption[]
-    study_type?: MetadataOption[]
-    misc_tag?: MetadataOption[]
-    study_regions?: string[]
-  }
-  errors?: string[]
-}
-
-export interface DocumentSubmitRequest {
-  file_name: string
-  file_type?: string
-  file_size?: number
-  processing_method?: string
-  anonymized_title?: string
-  year_of_study?: string
-  study_region?: string
-  status?: string
-  client_categories?: string[]
-  study_types?: string[]
-  research_methodologies?: string[]
-  consumer_segments?: string[]
-  miscellaneous_tags?: string[]
-  anonymized_text: string
-  document_description?: string
-  jargons?: Array<{ jargon: string; replacement: string }>
-}
-
-export interface DocumentSubmitResponse {
-  success: boolean
-  document_id?: string
-  message: string
-  errors?: string[]
-}
 
 export interface ExtractMetadataRequest {
   file: File
-}
-
-export interface ExtractMetadataResponse {
-  filename: string
-  file_type: string
-  processing_method: string
-  use_gemini: boolean
-  pages: Array<{ page_number: number; description: string }>
-  combined_text: string
-  metadata: {
-    title?: string
-    region?: string
-    year?: string
-    company_name?: string
-    company_category?: string
-  }
-  errors?: string[]
-  description_job_id?: string
-}
-
-export interface AnonymizeRequest {
-  content: string
-  client_category?: string
-  jargons?: Array<{ jargon: string; replacement: string }>
-  document_description?: string
-}
-
-export interface AnonymizeResponse {
-  anonymized_content: string
-  success: boolean
-  errors?: string[]
-}
-
-export interface CreateMetadataOptionRequest {
-  category: string
-  value: string
-}
-
-export interface UpdateMetadataOptionRequest {
-  value?: string
-  is_active?: boolean
-}
-
-export interface MetadataOptionResponse {
-  success: boolean
-  option?: MetadataOption
-  message: string
-  errors?: string[]
 }
 
 // ============================================================================
@@ -164,6 +53,7 @@ export const queryKeys = {
   metadataOptions: ['metadata-options'] as const,
   metadataOptionsByCategory: (category: string) => ['metadata-options', category] as const,
   health: ['health'] as const,
+  search: ['search'] as const,
 } as const
 
 // ============================================================================
@@ -291,7 +181,7 @@ export function useMetadataOptions() {
  * Hook to fetch metadata options by category
  */
 export function useMetadataOptionsByCategory(category: string) {
-  return useQuery<{ success: boolean; category: string; options: MetadataOption[]; errors?: string[] }, Error>({
+  return useQuery<{ success: boolean; category: string; options: string[]; errors?: string[] }, Error>({
     queryKey: queryKeys.metadataOptionsByCategory(category),
     queryFn: async () => {
       const response = await fetch(`${getApiUrl('metadataOptions')}/${category}`)
@@ -399,7 +289,7 @@ export function useDeleteMetadataOption() {
  * Hook to check API health
  */
 export function useHealthCheck() {
-  return useQuery<{ status: string; version: string }, Error>({
+  return useQuery<HealthResponse, Error>({
     queryKey: queryKeys.health,
     queryFn: async () => {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/health`)
@@ -453,11 +343,11 @@ export function useFilterOptions() {
 export function useSearchWithFilters() {
   const searchMutation = useSearchDocuments()
 
-  const searchWithFilters = (query: string, filters: Record<string, any>, limit = 10) => {
+  const searchWithFilters = (query: string, filters: Partial<DocumentSearchRequest>, limit = 10) => {
     return searchMutation.mutateAsync({
       query,
       limit,
-      filters,
+      ...filters,  // Spread filters directly into request
     })
   }
 

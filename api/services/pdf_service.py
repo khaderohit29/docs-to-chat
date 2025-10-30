@@ -5,7 +5,7 @@ from typing import List, Tuple
 from PIL import Image
 
 from ..config import settings
-from ..models import Metadata, PageResult
+from api.schemas.api import ExtractedMetadata as Metadata, PageInfo as PageResult
 from ..utils.image_utils import (
     extract_pages_as_images,
     save_images_temporarily,

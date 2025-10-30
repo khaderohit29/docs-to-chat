@@ -7,7 +7,9 @@ from google import genai
 from google.genai import types
 
 from ..config import settings
-from ..models import Metadata, JargonReplacement
+from api.schemas.api import ExtractedMetadata as Metadata
+from api.schemas.document import JargonReplacement
+from api.enums import DEFAULT_CLIENT_CATEGORIES
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +58,7 @@ def create_gemini_schema():
             "company_category": {
                 "type": "string",
                 "nullable": True,
-                "enum": settings.COMPANY_CATEGORIES,
+                "enum": DEFAULT_CLIENT_CATEGORIES,
                 "description": "Derived company category from the allowed list"
             }
         },
@@ -515,14 +517,10 @@ Return clean, properly formatted content without any wrapper code blocks. Struct
                 )
                 break  # Success, exit retry loop
             except Exception as api_error:
-                print(f"⚠️ Page {page_number} API attempt {attempt + 1} failed: {api_error}")
                 if attempt == max_retries:
                     return "", f"Page {page_number}: API failed after {max_retries + 1} attempts: {str(api_error)}"
                 import time
-                time.sleep(1)  # Brief delay before retry
-        
-        # Debug: Print response summary
-        print(f"🔍 DEBUG Page {page_number} - Response type: {type(response)}")
+                time.sleep(1)
         
         if not response:
             return "", f"Page {page_number}: No response from Gemini API"
@@ -530,7 +528,6 @@ Return clean, properly formatted content without any wrapper code blocks. Struct
         # First try: Direct text access (most common)
         if hasattr(response, 'text') and response.text:
             description = response.text.strip()
-            print(f"✅ Page {page_number} analysis completed via response.text ({len(description)} characters)")
             return description, None
         
         # Second try: Candidates structure
@@ -540,14 +537,11 @@ Return clean, properly formatted content without any wrapper code blocks. Struct
             # Check if response was blocked or had issues
             if hasattr(candidate, 'finish_reason'):
                 finish_reason = candidate.finish_reason
-                print(f"🔍 DEBUG Page {page_number} - Finish reason: {finish_reason}")
                 
                 if finish_reason == 'SAFETY':
                     return "", f"Page {page_number}: Content blocked by safety filters"
                 elif finish_reason == 'RECITATION':
                     return "", f"Page {page_number}: Content blocked due to recitation concerns"
-                elif finish_reason == 'MAX_TOKENS':
-                    print(f"⚠️ Page {page_number}: Response may be truncated due to token limit")
                 elif finish_reason not in ['STOP', None]:
                     return "", f"Page {page_number}: Generation stopped with reason: {finish_reason}"
             
@@ -561,15 +555,11 @@ Return clean, properly formatted content without any wrapper code blocks. Struct
                     
                     if text_parts:
                         description = " ".join(text_parts).strip()
-                        print(f"✅ Page {page_number} analysis completed via candidates ({len(description)} characters)")
                         return description, None
         
-        # If we get here, no valid content was found
-        print(f"🔍 DEBUG Page {page_number} - Full response: {response}")
         return "", f"Page {page_number}: No text content found in response"
         
     except Exception as e:
-        print(f"❌ Error analyzing page {page_number}: {e}")
         return "", f"Page {page_number} analysis error: {str(e)}"
 
 
@@ -621,31 +611,21 @@ Write a clear, business-focused summary that captures the document's complete es
             except Exception as e:
                 return "", f"Failed to read image {i + 1}: {str(e)}"
 
-        print(f"🤖 Generating document description from {len(image_paths)} page images (comprehensive analysis)...")
-        
         response = client.models.generate_content(
             model=settings.GEMINI_MODEL,
             contents=contents,
             config=types.GenerateContentConfig(
                 temperature=0.3,
-                max_output_tokens=2048,  # Increased from 1024 to allow longer descriptions
+                max_output_tokens=2048,
             )
         )
         
         if response:
-            print(f"🔍 Debug - Response object: {type(response)}")
-            print(f"🔍 Debug - Response text: {getattr(response, 'text', 'No text attr')}")
-            
-            # Check finish reason first
             if hasattr(response, 'candidates') and response.candidates:
                 candidate = response.candidates[0]
                 finish_reason = getattr(candidate, 'finish_reason', None)
-                print(f"🔍 Debug - Finish reason: {finish_reason}")
                 
-                if finish_reason == 'MAX_TOKENS':
-                    print("⚠️  Response was truncated due to token limit")
-                
-                elif finish_reason == 'SAFETY':
+                if finish_reason == 'SAFETY':
                     return "", "Response blocked due to safety filters"
                 elif finish_reason == 'RECITATION':
                     return "", "Response blocked due to recitation concerns"
@@ -653,38 +633,25 @@ Write a clear, business-focused summary that captures the document's complete es
             # Try getting text directly first
             if hasattr(response, 'text') and response.text:
                 description = response.text.strip()
-                print(f"✅ Document description generated from response.text ({len(description)} characters)")
                 return description, None
             
-            # Fallback to candidates approach
             if hasattr(response, 'candidates') and response.candidates:
                 candidate = response.candidates[0]
-                print(f"🔍 Debug - Candidate: {type(candidate)}")
                 if hasattr(candidate, 'content') and candidate.content:
                     content = candidate.content
-                    print(f"🔍 Debug - Content: {type(content)}")
                     if hasattr(content, 'parts') and content.parts:
-                        print(f"🔍 Debug - Found {len(content.parts)} parts")
-                        
-                        # Collect text from all parts
                         text_parts = []
-                        for i, part in enumerate(content.parts):
-                            print(f"🔍 Debug - Part {i}: {type(part)}")
+                        for part in content.parts:
                             if hasattr(part, 'text') and part.text:
                                 text_parts.append(part.text.strip())
-                                print(f"🔍 Debug - Part {i} text: {len(part.text)} characters")
                         
                         if text_parts:
                             description = " ".join(text_parts).strip()
-                            print(f"✅ Document description generated from {len(text_parts)} parts ({len(description)} characters)")
                             return description, None
         
-        print("🔍 Debug - No valid response structure found")
-        print(f"🔍 Debug - Response: {response}")
         return "", "No valid response received from Gemini for document description"
         
     except Exception as e:
-        print(f"❌ Error generating document description: {e}")
         return "", f"Document description error: {str(e)}"
 
 def get_gemini_response(prompt: str, temperature: float = 0.7, max_tokens: int = None) -> str:

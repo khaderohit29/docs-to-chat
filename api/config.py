@@ -1,46 +1,108 @@
-import os
-from dotenv import load_dotenv
+"""
+Application Configuration using Pydantic Settings
 
-load_dotenv()
+Type-safe configuration management with validation.
+"""
+from typing import List
 
-class Settings:
-    API_TITLE = "Quantum Document Processor"
-    API_VERSION = "3.0.0"
-    PORT = int(os.getenv("PORT", "8000"))
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """
+    Application settings loaded from environment variables.
+    
+    Environment variables are loaded from .env file automatically.
+    """
+    
+    # API Configuration
+    API_TITLE: str = "Quantum Document Processor"
+    API_VERSION: str = "3.0.0"
+    PORT: int = Field(default=8000, ge=1, le=65535)
     
     # CORS Configuration
-    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+    CORS_ORIGINS: str = Field(
+        default="http://localhost:3000,http://127.0.0.1:3000",
+        description="Comma-separated list of allowed origins"
+    )
     
     # Neon Database Configuration
-    # Neon requires SSL connection - ensure your connection string includes sslmode=require
-    DATABASE_URL = os.getenv("DATABASE_URI") or os.getenv("DATABASE_URL")
+    # Neon requires SSL - ensure connection string includes sslmode=require
+    DATABASE_URI: str = Field(
+        ...,
+        description="Neon Postgres connection string with SSL"
+    )
     
-    if not DATABASE_URL:
-        raise ValueError(
-            "DATABASE_URI must be set in .env file. "
-            "Get your Neon connection string from: https://console.neon.tech/"
-        )
+    # Gemini AI Configuration
+    GOOGLE_API_KEY: str = Field(
+        ...,
+        description="Google Gemini API key from AI Studio"
+    )
+    GEMINI_MODEL: str = Field(
+        default="gemini-2.5-flash",
+        description="Gemini model version"
+    )
     
-    # Gemini Configuration
-    GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    # Document Processing Configuration
+    MAX_IMAGE_SIDE_PX: int = Field(default=1600, ge=100, le=4096)
+    PDF_DPI: int = Field(default=200, ge=72, le=600)
+    MAX_PAGES_TO_PROCESS: int = Field(default=2, ge=1, le=100)
     
-    # Image Processing Configuration
-    MAX_IMAGE_SIDE_PX = 1600
-    PDF_DPI = 200
-    MAX_PAGES_TO_PROCESS = 2
-    
-    # Embedding Configuration
-    EMBEDDING_MODEL = "gemini-embedding-001"
-    EMBEDDING_DIMENSION = 1536
+    # Embedding Configuration  
+    # Note: Gemini embeddings support max 1536 dimensions
+    EMBEDDING_MODEL: str = "gemini-embedding-001"
+    EMBEDDING_DIMENSION: int = 1536
     
     # RAG Configuration
-    RAG_MAX_OUTPUT_TOKENS = int(os.getenv("RAG_MAX_OUTPUT_TOKENS", "8192"))
+    RAG_MAX_OUTPUT_TOKENS: int = Field(default=8192, ge=1024, le=32768)
     
-    # Company Categories
-    COMPANY_CATEGORIES = [
-        "FMCG", "Automotive", "Hospitality", "NGO", "Technology",
-        "Finance", "Healthcare", "Retail", "Energy", "Telecom"
-    ]
+    @field_validator("DATABASE_URI")
+    @classmethod
+    def validate_database_uri(cls, v: str) -> str:
+        """Validate DATABASE_URI format and SSL requirement"""
+        if not v:
+            raise ValueError(
+                "DATABASE_URI is required. "
+                "Get your Neon connection string from: https://console.neon.tech/"
+            )
+        
+        if "sslmode=require" not in v:
+            raise ValueError(
+                "DATABASE_URI must include 'sslmode=require' for Neon. "
+                "Example: postgresql://user:pass@host.neon.tech/db?sslmode=require"
+            )
+        
+        return v
+    
+    @field_validator("GOOGLE_API_KEY")
+    @classmethod
+    def validate_google_api_key(cls, v: str) -> str:
+        """Validate Google API key is not empty"""
+        if not v or not v.strip():
+            raise ValueError(
+                "GOOGLE_API_KEY is required. "
+                "Get your key from: https://aistudio.google.com/app/apikey"
+            )
+        return v.strip()
+    
+    @property
+    def DATABASE_URL(self) -> str:
+        """Alias for DATABASE_URI for backwards compatibility"""
+        return self.DATABASE_URI
+    
+    @property
+    def cors_origins_list(self) -> List[str]:
+        """Get CORS origins as a list"""
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+    
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",  # Ignore extra environment variables
+    )
 
+
+# Global settings instance
 settings = Settings()

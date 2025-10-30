@@ -7,7 +7,7 @@ import tempfile
 from typing import Tuple, List
 import re
 
-from ..models import Metadata, PageResult
+from api.schemas.api import ExtractedMetadata as Metadata, PageInfo as PageResult
 
 logger = logging.getLogger(__name__)
 

@@ -2,16 +2,16 @@
 Custom Query Engine with Routing and Metadata Filtering
 
 Intelligent query engine that routes between vector search and SQL queries.
-Uses Gemini for LLM operations and psycopg3 for database.
+Uses Gemini for LLM operations and SQLAlchemy for database access.
 """
 
 import re
 import logging
 from typing import List, Dict, Any, Optional
 
-from api.services.db_connection import db_manager
 from api.services.gemini_service import get_gemini_response
-from api.config import settings
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -43,50 +43,59 @@ class MetadataFilterBuilder:
     """Builds SQL WHERE clauses from metadata filters"""
     
     @staticmethod
-    def build_filter_sql(filters: Dict[str, Any]) -> tuple[str, List[Any]]:
+    def build_filter_sql(filters: Dict[str, Any]) -> tuple[str, Dict[str, Any]]:
         """
-        Build SQL WHERE clause from filters
+        Build SQL WHERE clause from filters using SQLAlchemy bind parameter names
         
         Args:
             filters: Dictionary of filter key-value pairs
             
         Returns:
-            Tuple of (where_clause, parameters)
+            Tuple of (where_clause, parameter_dict)
+            where_clause uses :param_name format for SQLAlchemy bind parameters
         """
         conditions = []
-        params = []
+        param_dict = {}
         
         # Handle None or empty filters
         if not filters:
-            return "1=1", []
+            return "1=1", {}
         
         # Validate filters dictionary
         if not isinstance(filters, dict):
             logger.warning(f"Invalid filters type: {type(filters)}, expected dict")
-            return "1=1", []
+            return "1=1", {}
+        
+        param_counter = 0
         
         # Year range filters
         if 'year_from' in filters and filters['year_from'] and str(filters['year_from']).strip():
             try:
                 year_from = int(str(filters['year_from']).strip())
-                conditions.append(f"CAST(year_of_study AS INTEGER) >= %s")
-                params.append(year_from)
+                param_name = f"year_from_{param_counter}"
+                conditions.append(f"CAST(year_of_study AS INTEGER) >= :{param_name}")
+                param_dict[param_name] = year_from
+                param_counter += 1
             except (ValueError, TypeError) as e:
                 logger.warning(f"Invalid year_from value: {filters['year_from']}, error: {e}")
             
         if 'year_to' in filters and filters['year_to'] and str(filters['year_to']).strip():
             try:
                 year_to = int(str(filters['year_to']).strip())
-                conditions.append(f"CAST(year_of_study AS INTEGER) <= %s")
-                params.append(year_to)
+                param_name = f"year_to_{param_counter}"
+                conditions.append(f"CAST(year_of_study AS INTEGER) <= :{param_name}")
+                param_dict[param_name] = year_to
+                param_counter += 1
             except (ValueError, TypeError) as e:
                 logger.warning(f"Invalid year_to value: {filters['year_to']}, error: {e}")
         
         # Study region filter (case-insensitive partial match)
         if 'study_region' in filters and filters['study_region'] and str(filters['study_region']).strip():
             try:
-                conditions.append(f"LOWER(study_region) LIKE LOWER(%s)")
-                params.append(f"%{filters['study_region']}%")
+                param_name = f"study_region_{param_counter}"
+                conditions.append(f"LOWER(study_region) LIKE LOWER(:{param_name})")
+                param_dict[param_name] = f"%{filters['study_region']}%"
+                param_counter += 1
             except Exception as e:
                 logger.warning(f"Error processing study_region filter: {e}")
         
@@ -112,8 +121,10 @@ class MetadataFilterBuilder:
                 valid_values = [v for v in values if v and str(v).strip()]
                 if valid_values:
                     try:
-                        conditions.append(f"{db_field} && %s")
-                        params.append(valid_values)
+                        param_name = f"{filter_key}_{param_counter}"
+                        conditions.append(f"{db_field} && :{param_name}")
+                        param_dict[param_name] = valid_values
+                        param_counter += 1
                     except Exception as e:
                         logger.warning(f"Error processing array filter {filter_key}: {e}")
                         continue
@@ -122,23 +133,25 @@ class MetadataFilterBuilder:
         for filter_key, db_field in text_fields.items():
             if filter_key in filters and filters[filter_key] and str(filters[filter_key]).strip():
                 try:
-                    conditions.append(f"LOWER({db_field}) LIKE LOWER(%s)")
-                    params.append(f"%{filters[filter_key]}%")
+                    param_name = f"{filter_key}_{param_counter}"
+                    conditions.append(f"LOWER({db_field}) LIKE LOWER(:{param_name})")
+                    param_dict[param_name] = f"%{filters[filter_key]}%"
+                    param_counter += 1
                 except Exception as e:
                     logger.warning(f"Error processing text filter {filter_key}: {e}")
                     continue
         
         where_clause = " AND ".join(conditions) if conditions else "1=1"
-        logger.info(f"Built filter SQL: {where_clause} with {len(params)} params")
-        logger.debug(f"Filter conditions: {conditions}")
-        logger.debug(f"Filter parameters: {params}")
-        return where_clause, params
+        return where_clause, param_dict
 
 
 class SQLQueryEngine:
     """Executes SQL queries for statistics and counts"""
     
-    def execute_query(self, query: str, filters: Dict[str, Any]) -> Dict[str, Any]:
+    def __init__(self, session: AsyncSession):
+        self.session = session
+    
+    async def execute_query(self, query: str, filters: Dict[str, Any]) -> Dict[str, Any]:
         """
         Execute a statistical SQL query with filters
         
@@ -151,8 +164,8 @@ class SQLQueryEngine:
         """
         query_lower = query.lower()
         
-        # Build filter clause
-        where_clause, params = MetadataFilterBuilder.build_filter_sql(filters)
+        # Build filter clause - returns (where_clause, param_dict) with :name format
+        where_clause, param_dict = MetadataFilterBuilder.build_filter_sql(filters)
         
         result = {
             'query_type': 'sql',
@@ -160,94 +173,61 @@ class SQLQueryEngine:
         }
         
         try:
-            with db_manager.get_connection() as conn:
-                with conn.cursor() as cur:
-                    # Count total documents matching filters
-                    if any(keyword in query_lower for keyword in ['how many', 'count', 'number of', 'total']):
-                        sql = f"""
-                            SELECT COUNT(*) as total_count
-                            FROM documents
-                            WHERE {where_clause}
-                        """
-                        cur.execute(sql, params)
-                        row = cur.fetchone()
-                        result['total_count'] = row['total_count'] if row else 0
-                        
-                        # Get breakdown by year if requested
-                        if 'year' in query_lower or 'timeline' in query_lower:
-                            sql = f"""
-                                SELECT year_of_study, COUNT(*) as count
-                                FROM documents
-                                WHERE {where_clause}
-                                GROUP BY year_of_study
-                                ORDER BY CAST(year_of_study AS INTEGER)
-                            """
-                            cur.execute(sql, params)
-                            result['by_year'] = [
-                                {'year': row['year_of_study'], 'count': row['count']} 
-                                for row in cur.fetchall()
-                            ]
-                        
-                        # Get breakdown by client category if requested
-                        if 'client' in query_lower or 'category' in query_lower:
-                            sql = f"""
-                                SELECT UNNEST(client_categories) as category, COUNT(*) as count
-                                FROM documents
-                                WHERE {where_clause} AND client_categories IS NOT NULL AND array_length(client_categories, 1) > 0
-                                GROUP BY category
-                                ORDER BY count DESC
-                            """
-                            cur.execute(sql, params)
-                            result['by_client_category'] = [
-                                {'category': row['category'], 'count': row['count']} 
-                                for row in cur.fetchall()
-                            ]
-                        
-                        # Get breakdown by study type
-                        if 'study type' in query_lower or 'research type' in query_lower:
-                            sql = f"""
-                                SELECT UNNEST(study_types) as study_type, COUNT(*) as count
-                                FROM documents
-                                WHERE {where_clause} AND study_types IS NOT NULL AND array_length(study_types, 1) > 0
-                                GROUP BY study_type
-                                ORDER BY count DESC
-                            """
-                            cur.execute(sql, params)
-                            result['by_study_type'] = [
-                                {'study_type': row['study_type'], 'count': row['count']} 
-                                for row in cur.fetchall()
-                            ]
-                    
-                    # List documents matching filters
-                    elif 'list' in query_lower or 'show' in query_lower:
-                        sql = f"""
-                            SELECT id, file_name, anonymized_title, year_of_study, 
-                                   study_region, client_categories, study_types, 
-                                   research_methodologies, consumer_segments, 
-                                   miscellaneous_tags, status, created_at
-                            FROM documents
-                            WHERE {where_clause}
-                            ORDER BY created_at DESC
-                            LIMIT 50
-                        """
-                        cur.execute(sql, params)
-                        result['documents'] = [
-                            {
-                                'id': str(row['id']),
-                                'file_name': row['file_name'],
-                                'anonymized_title': row['anonymized_title'],
-                                'year_of_study': row['year_of_study'],
-                                'study_region': row['study_region'],
-                                'client_categories': row['client_categories'],
-                                'study_types': row['study_types'],
-                                'research_methodologies': row['research_methodologies'],
-                                'consumer_segments': row['consumer_segments'],
-                                'miscellaneous_tags': row['miscellaneous_tags'],
-                                'status': row['status'],
-                                'created_at': row['created_at'].isoformat() if row['created_at'] else None,
-                            }
-                            for row in cur.fetchall()
-                        ]
+            # Count total documents matching filters
+            if any(keyword in query_lower for keyword in ['how many', 'count', 'number of', 'total']):
+                sql = text("SELECT COUNT(*) as total_count FROM documents WHERE " + where_clause)
+                result_obj = await self.session.execute(sql, param_dict)
+                row = result_obj.fetchone()
+                result['total_count'] = row[0] if row else 0
+                
+                # Get breakdown by year if requested
+                if 'year' in query_lower or 'timeline' in query_lower:
+                    sql = text("SELECT year_of_study, COUNT(*) as count FROM documents WHERE " + where_clause + " GROUP BY year_of_study ORDER BY CAST(year_of_study AS INTEGER)")
+                    result_obj = await self.session.execute(sql, param_dict)
+                    result['by_year'] = [
+                        {'year': row[0], 'count': row[1]} 
+                        for row in result_obj.fetchall()
+                    ]
+                
+                # Get breakdown by client category if requested
+                if 'client' in query_lower or 'category' in query_lower:
+                    sql = text("SELECT UNNEST(client_categories) as category, COUNT(*) as count FROM documents WHERE " + where_clause + " AND client_categories IS NOT NULL AND array_length(client_categories, 1) > 0 GROUP BY category ORDER BY count DESC")
+                    result_obj = await self.session.execute(sql, param_dict)
+                    result['by_client_category'] = [
+                        {'category': row[0], 'count': row[1]} 
+                        for row in result_obj.fetchall()
+                    ]
+                
+                # Get breakdown by study type
+                if 'study type' in query_lower or 'research type' in query_lower:
+                    sql = text("SELECT UNNEST(study_types) as study_type, COUNT(*) as count FROM documents WHERE " + where_clause + " AND study_types IS NOT NULL AND array_length(study_types, 1) > 0 GROUP BY study_type ORDER BY count DESC")
+                    result_obj = await self.session.execute(sql, param_dict)
+                    result['by_study_type'] = [
+                        {'study_type': row[0], 'count': row[1]} 
+                        for row in result_obj.fetchall()
+                    ]
+            
+            # List documents matching filters
+            elif 'list' in query_lower or 'show' in query_lower:
+                sql = text("SELECT id, file_name, anonymized_title, year_of_study, study_region, client_categories, study_types, research_methodologies, consumer_segments, miscellaneous_tags, status, created_at FROM documents WHERE " + where_clause + " ORDER BY created_at DESC LIMIT 50")
+                result_obj = await self.session.execute(sql, param_dict)
+                result['documents'] = [
+                    {
+                        'id': str(row[0]),
+                        'file_name': row[1],
+                        'anonymized_title': row[2],
+                        'year_of_study': row[3],
+                        'study_region': row[4],
+                        'client_categories': row[5],
+                        'study_types': row[6],
+                        'research_methodologies': row[7],
+                        'consumer_segments': row[8],
+                        'miscellaneous_tags': row[9],
+                        'status': row[10],
+                        'created_at': row[11].isoformat() if row[11] else None,
+                    }
+                    for row in result_obj.fetchall()
+                ]
             
         except Exception as e:
             logger.error(f"SQL query execution error: {e}")
@@ -259,10 +239,11 @@ class SQLQueryEngine:
 class VectorQueryEngine:
     """Custom vector query engine with metadata filtering"""
     
-    def __init__(self, embedding_service):
+    def __init__(self, embedding_service, session: AsyncSession):
         self.embedding_service = embedding_service
+        self.session = session
     
-    def execute_query(self, query_str: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def execute_query(self, query_str: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Execute vector search with metadata filtering
         
@@ -282,42 +263,99 @@ class VectorQueryEngine:
         
         try:
             # Generate embedding for query
+            logger.info(f"Generating embedding for query: '{query_str[:100]}...'")
             query_embedding = self.embedding_service.generate_embedding(query_str)
             
-            # Build metadata filter SQL
-            filter_clause, filter_params = MetadataFilterBuilder.build_filter_sql(filters or {})
+            if not query_embedding or len(query_embedding) == 0:
+                logger.error("Failed to generate embedding for query")
+                return {
+                    'query_type': 'vector',
+                    'results': [],
+                    'ai_response': "Failed to generate embedding for the query. Please try again.",
+                    'filters_applied': filters,
+                }
             
-            # Query with cosine similarity and metadata filters
-            with db_manager.get_connection() as conn:
-                with conn.cursor() as cur:
-                    sql = f"""
-                        SELECT 
-                            dc.id,
-                            dc.chunk_text,
-                            dc.enriched_text,
-                            d.file_name,
-                            d.anonymized_title,
-                            d.year_of_study,
-                            d.study_region,
-                            d.client_categories,
-                            d.study_types,
-                            d.research_methodologies,
-                            d.consumer_segments,
-                            d.miscellaneous_tags,
-                            d.document_description,
-                            d.status,
-                            1 - (dc.embedding <=> %s::vector) as similarity
-                        FROM document_chunks dc
-                        JOIN documents d ON dc.document_id = d.id
-                        WHERE {filter_clause}
-                        ORDER BY dc.embedding <=> %s::vector
-                    """
-                    
-                    # Combine embedding with filter params
-                    all_params = [query_embedding] + filter_params + [query_embedding]
-                    
-                    cur.execute(sql, all_params)
-                    rows = cur.fetchall()
+            logger.info(f"Generated embedding with {len(query_embedding)} dimensions")
+            
+            non_zero_count = sum(1 for v in query_embedding if v != 0.0)
+            if non_zero_count == 0:
+                logger.error("Query embedding is all zeros - embedding generation failed")
+                return {
+                    'query_type': 'vector',
+                    'results': [],
+                    'ai_response': "Failed to generate embedding for the query. Please try again.",
+                    'filters_applied': filters,
+                }
+            
+            filter_clause, filter_param_dict = MetadataFilterBuilder.build_filter_sql(filters or {})
+            
+            embedding_str = "[" + ",".join(str(x) for x in query_embedding) + "]"
+            param_dict = {**filter_param_dict, 'embedding': embedding_str}
+            
+            where_clause = "WHERE dc.embedding IS NOT NULL"
+            if filter_clause and filter_clause != "1=1":
+                where_clause += " AND " + filter_clause
+            
+            base_sql = """
+                WITH ranked_chunks AS (
+                    SELECT 
+                        dc.id,
+                        dc.chunk_text,
+                        dc.enriched_text,
+                        d.file_name,
+                        d.anonymized_title,
+                        d.year_of_study,
+                        d.study_region,
+                        d.client_categories,
+                        d.study_types,
+                        d.research_methodologies,
+                        d.consumer_segments,
+                        d.miscellaneous_tags,
+                        d.document_description,
+                        d.status,
+                        dc.embedding <=> CAST(:embedding AS vector) as distance
+                    FROM document_chunks dc
+                    JOIN documents d ON dc.document_id = d.id
+                    """ + where_clause + """
+                )
+                SELECT 
+                    id,
+                    chunk_text,
+                    enriched_text,
+                    file_name,
+                    anonymized_title,
+                    year_of_study,
+                    study_region,
+                    client_categories,
+                    study_types,
+                    research_methodologies,
+                    consumer_segments,
+                    miscellaneous_tags,
+                    document_description,
+                    status,
+                    1 - (distance / 2.0) as similarity,
+                    distance
+                FROM ranked_chunks
+                LIMIT 100
+            """
+            
+            sql = text(base_sql)
+            
+            try:
+                result_obj = await self.session.execute(sql, param_dict)
+                rows = result_obj.fetchall()
+            except Exception as query_error:
+                logger.error(f"Vector search query execution failed: {query_error}")
+                logger.exception("Vector search error")
+                raise
+            
+            limit = filters.get('limit', 10) if filters else 10
+            if rows:
+                rows = sorted(rows, key=lambda r: float(r[15]))
+                rows = rows[:limit]
+                logger.info(f"Vector search returned {len(rows)} results")
+            else:
+                logger.warning("No results returned from vector search")
             
             if not rows:
                 return {
@@ -333,36 +371,36 @@ class VectorQueryEngine:
             
             for row in rows:
                 chunk_info = {
-                    'chunk_id': str(row['id']),
-                    'chunk_text': row['chunk_text'],
-                    'enriched_text': row['enriched_text'],
-                    'file_name': row['file_name'],
-                    'anonymized_title': row['anonymized_title'],
-                    'year_of_study': row['year_of_study'],
-                    'study_region': row['study_region'],
-                    'client_categories': row['client_categories'],
-                    'study_types': row['study_types'],
-                    'research_methodologies': row['research_methodologies'],
-                    'consumer_segments': row['consumer_segments'],
-                    'miscellaneous_tags': row['miscellaneous_tags'],
-                    'document_description': row['document_description'],
-                    'status': row['status'],
-                    'similarity': float(row['similarity']),
+                    'chunk_id': str(row[0]),
+                    'chunk_text': row[1],
+                    'enriched_text': row[2],
+                    'file_name': row[3],
+                    'anonymized_title': row[4],
+                    'year_of_study': row[5],
+                    'study_region': row[6],
+                    'client_categories': row[7],
+                    'study_types': row[8],
+                    'research_methodologies': row[9],
+                    'consumer_segments': row[10],
+                    'miscellaneous_tags': row[11],
+                    'document_description': row[12],
+                    'status': row[13],
+                    'similarity': float(row[14]),
                 }
                 results.append(chunk_info)
                 
                 # Build context string
                 context_parts = [
-                    f"Document: {row['anonymized_title'] or row['file_name']}",
+                    f"Document: {row[4] or row[3]}",
                 ]
-                if row['year_of_study']:
-                    context_parts.append(f"Year: {row['year_of_study']}")
-                if row['study_region']:
-                    context_parts.append(f"Region: {row['study_region']}")
-                if row['document_description']:
-                    context_parts.append(f"Description: {row['document_description']}")
+                if row[5]:
+                    context_parts.append(f"Year: {row[5]}")
+                if row[6]:
+                    context_parts.append(f"Region: {row[6]}")
+                if row[12]:
+                    context_parts.append(f"Description: {row[12]}")
                 
-                context_parts.append(f"\nContent: {row['enriched_text']}")
+                context_parts.append(f"\nContent: {row[2]}")
                 contexts.append("\n".join(context_parts))
             
             # Generate AI response using Gemini
@@ -392,11 +430,12 @@ class VectorQueryEngine:
             
         except Exception as e:
             logger.error(f"Vector query execution error: {e}")
+            logger.exception("Vector query error")
             return {
                 'query_type': 'vector',
                 'results': [],
                 'ai_response': f"An error occurred while searching: {str(e)}",
-                'error': str(e),
+                'filters_applied': filters,
             }
 
 
@@ -405,12 +444,13 @@ class RouterQueryEngine:
     Routes queries between SQL and Vector engines based on query intent
     """
     
-    def __init__(self, embedding_service):
-        self.sql_engine = SQLQueryEngine()
-        self.vector_engine = VectorQueryEngine(embedding_service)
+    def __init__(self, embedding_service, session: AsyncSession):
+        self.session = session
+        self.sql_engine = SQLQueryEngine(session)
+        self.vector_engine = VectorQueryEngine(embedding_service, session)
         self.classifier = QueryClassifier()
     
-    def query(self, query_str: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def query(self, query_str: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Route and execute query
         
@@ -430,14 +470,14 @@ class RouterQueryEngine:
         
         if query_type == 'sql':
             # Execute SQL query
-            result = self.sql_engine.execute_query(query_str, filters)
+            result = await self.sql_engine.execute_query(query_str, filters)
             
             # Generate natural language response
             result['ai_response'] = self._format_sql_response(result, query_str)
             return result
         else:
             # Execute vector search
-            return self.vector_engine.execute_query(query_str, filters)
+            return await self.vector_engine.execute_query(query_str, filters)
     
     def _format_sql_response(self, result: Dict[str, Any], query: str) -> str:
         """Format SQL results into natural language response"""
