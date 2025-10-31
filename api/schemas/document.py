@@ -33,6 +33,7 @@ class DocumentBase(BaseModel):
     anonymized_title: Optional[str] = None
     year_of_study: Optional[str] = Field(None, max_length=10)
     study_region: Optional[str] = Field(None, max_length=100)
+    company_name: Optional[str] = Field(None, max_length=200)
     status: str = Field(default=DocumentStatus.UPLOADED.value)
     
     client_categories: List[str] = Field(default_factory=list)
@@ -57,6 +58,7 @@ class DocumentUpdate(BaseModel):
     anonymized_title: Optional[str] = None
     year_of_study: Optional[str] = None
     study_region: Optional[str] = None
+    company_name: Optional[str] = None
     status: Optional[str] = None
     
     client_categories: Optional[List[str]] = None
@@ -121,6 +123,7 @@ class DocumentSubmitRequest(BaseModel):
     anonymized_title: Optional[str] = None
     year_of_study: Optional[str] = None
     study_region: Optional[str] = None
+    company_name: Optional[str] = None
     
     client_categories: List[str] = Field(default_factory=list)
     study_types: List[str] = Field(default_factory=list)

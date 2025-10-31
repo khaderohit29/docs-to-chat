@@ -98,10 +98,22 @@ async def health() -> HealthResponse:
 
 @app.post("/extract-metadata", response_model=ExtractMetadataResponse)
 async def extract_metadata(
-    file: UploadFile = File(...)
+    file: UploadFile = File(...),
+    metadata_repo: MetadataRepository = Depends(get_metadata_repository),
 ) -> ExtractMetadataResponse:
     """
     Extract metadata from various document types (PDF, PPTX, DOCX, XLSX, TXT).
+    
+    Extracts the following metadata fields:
+    - Title: Document/report title
+    - Region: Geographical region mentioned
+    - Year: Year of study/publication
+    - Company Name: Primary company or organization name
+    - Company Category: Derived company category (FMCG, Automotive, etc.)
+    - Research Methodologies: Array of research methodologies
+    - Study Types: Array of study types
+    - Consumer Segments: Array of consumer segments
+    - Miscellaneous Tags: Array of relevant tags
     
     Gemini usage is automatically determined based on file type:
     - PDF/PPTX: Always uses Gemini Vision
@@ -109,6 +121,7 @@ async def extract_metadata(
     
     Args:
         file: The uploaded file
+        metadata_repo: Metadata repository for fetching available options
         
     Returns:
         Extracted metadata and page information
@@ -135,10 +148,24 @@ async def extract_metadata(
             detail=f"Failed to read uploaded file: {str(e)}"
         )
     
-    # Extract metadata using unified service
+    # Fetch metadata options from database
+    metadata_options = None
+    try:
+        grouped_options = await metadata_repo.get_all_grouped(active_only=True)
+        # Convert to format expected by Gemini: {category: [value1, value2, ...]}
+        metadata_options = {
+            category: [opt["value"] for opt in options]
+            for category, options in grouped_options.items()
+        }
+        logger.info(f"Loaded {sum(len(v) for v in metadata_options.values())} metadata options from {len(metadata_options)} categories")
+    except Exception as e:
+        logger.warning(f"Failed to load metadata options from database: {e}. Continuing without constraints.")
+    
+    # Extract metadata using unified service (includes all metadata fields)
+    logger.info(f"Extracting metadata from {file.filename} (type: {file_type.value})")
     pages, metadata, errors, detected_file_type, processing_method = (
         document_service.extract_metadata_from_document(
-            file_data, file.filename, use_gemini=use_gemini
+            file_data, file.filename, use_gemini=use_gemini, metadata_options=metadata_options
         )
     )
     
@@ -268,6 +295,7 @@ async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
         anonymized_content, error = anonymize_content(
             content=request.content,
             client_category=request.client_category,
+            company_name=request.company_name,
             jargons=jargon_replacements,
             document_description=request.document_description,
         )
@@ -351,6 +379,7 @@ async def submit_document(
             anonymized_title=request.anonymized_title,
             year_of_study=request.year_of_study,
             study_region=request.study_region,
+            company_name=request.company_name,
             client_categories=request.client_categories,
             study_types=request.study_types,
             research_methodologies=request.research_methodologies,

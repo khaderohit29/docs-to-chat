@@ -25,6 +25,10 @@ class ExtractedMetadata(BaseModel):
     year: Optional[str] = None
     company_name: Optional[str] = None
     company_category: Optional[str] = None
+    research_methodologies: List[str] = Field(default_factory=list)
+    study_types: List[str] = Field(default_factory=list)
+    consumer_segments: List[str] = Field(default_factory=list)
+    miscellaneous_tags: List[str] = Field(default_factory=list)
     
     model_config = ConfigDict(from_attributes=True)
 
@@ -48,6 +52,7 @@ class AnonymizeRequest(BaseModel):
     """Request for content anonymization"""
     content: str = Field(..., min_length=1)
     client_category: str = Field(..., min_length=1)
+    company_name: Optional[str] = None
     jargons: List[JargonReplacement] = Field(default_factory=list)
     document_description: Optional[str] = None
     

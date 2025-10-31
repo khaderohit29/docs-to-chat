@@ -2,7 +2,7 @@
 Unified document service that routes to appropriate processing method based on file type.
 """
 import logging
-from typing import Tuple, List
+from typing import Tuple, List, Optional, Dict
 
 from api.schemas.api import ExtractedMetadata as Metadata, PageInfo as PageResult
 from api.enums import FileType, ProcessingMethod
@@ -102,7 +102,8 @@ class DocumentService:
         self, 
         file_data: bytes, 
         filename: str,
-        use_gemini: bool = True
+        use_gemini: bool = True,
+        metadata_options: Optional[Dict[str, List[str]]] = None
     ) -> Tuple[List[PageResult], Metadata, List[str], FileType, ProcessingMethod]:
         """
         Extract metadata from any supported document type.
@@ -112,6 +113,7 @@ class DocumentService:
             file_data: Raw bytes of the file
             filename: Original filename with extension
             use_gemini: Whether to use Gemini (kept for compatibility, but always True for metadata)
+            metadata_options: Dictionary mapping category to list of available values from DB
             
         Returns:
             Tuple of (pages, metadata, errors, file_type, processing_method)
@@ -134,7 +136,7 @@ class DocumentService:
         if processing_method == ProcessingMethod.IMAGE_BASED:
             # PDF/PPTX: Convert to images → Send to Gemini Vision → Get metadata JSON
             pages, metadata, proc_errors = self.image_service.extract_metadata_from_document(
-                file_data, filename
+                file_data, filename, metadata_options=metadata_options
             )
             errors.extend(proc_errors)
             
@@ -151,7 +153,7 @@ class DocumentService:
             if text:
                 # Send extracted text to Gemini for metadata extraction
                 logger.info("Sending %d characters to Gemini for metadata extraction...", len(text))
-                metadata, meta_error = extract_metadata_from_text(text)
+                metadata, meta_error = extract_metadata_from_text(text, metadata_options=metadata_options)
                 
                 if meta_error:
                     errors.append(f"Gemini metadata extraction error: {meta_error}")

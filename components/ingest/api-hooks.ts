@@ -12,6 +12,10 @@ type ExtractMetadataResponse = {
     year?: string
     company_name?: string
     company_category?: string
+    research_methodologies?: string[]
+    study_types?: string[]
+    consumer_segments?: string[]
+    miscellaneous_tags?: string[]
   }
   file_type?: string
   processing_method?: string
@@ -48,6 +52,7 @@ export function useGenerateDescription() {
 type AnonymizePayload = {
   content: string
   client_category: string
+  company_name?: string
   jargons: Array<{ jargon: string; replacement: string }>
   document_description?: string
 }
@@ -94,6 +99,7 @@ type SubmitDocumentPayload = {
   anonymized_title?: string
   year_of_study?: string
   study_region?: string
+  company_name?: string
   status?: string
   client_categories?: string[]
   study_types?: string[]

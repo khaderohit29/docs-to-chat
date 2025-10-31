@@ -30,9 +30,18 @@ def ensure_gemini_client():
         raise RuntimeError(f"Failed to initialize Gemini client: {e}")
 
 
-def create_gemini_schema():
-    """Create a Gemini-compatible schema for metadata extraction."""
-    return {
+def create_gemini_schema(metadata_options: Optional[Dict[str, List[str]]] = None):
+    """
+    Create a Gemini-compatible schema for metadata extraction.
+    
+    Args:
+        metadata_options: Dictionary mapping category to list of available values
+                         e.g., {"methodology": ["Survey", "Interview"], ...}
+    
+    Returns:
+        Gemini schema dictionary
+    """
+    schema = {
         "type": "object",
         "properties": {
             "title": {
@@ -60,13 +69,62 @@ def create_gemini_schema():
                 "nullable": True,
                 "enum": DEFAULT_CLIENT_CATEGORIES,
                 "description": "Derived company category from the allowed list"
+            },
+            "research_methodologies": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Research methodologies used in the study (list of strings)"
+            },
+            "study_types": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Types of studies conducted (list of strings)"
+            },
+            "consumer_segments": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Consumer segments mentioned in the document (list of strings)"
+            },
+            "miscellaneous_tags": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Miscellaneous tags relevant to the document (list of strings)"
             }
         },
         "required": []
     }
+    
+    # Add enum constraints if metadata options are provided
+    if metadata_options:
+        if "methodology" in metadata_options and metadata_options["methodology"]:
+            schema["properties"]["research_methodologies"]["items"] = {
+                "type": "string",
+                "enum": metadata_options["methodology"]
+            }
+        if "study_type" in metadata_options and metadata_options["study_type"]:
+            schema["properties"]["study_types"]["items"] = {
+                "type": "string",
+                "enum": metadata_options["study_type"]
+            }
+        if "consumer_segment" in metadata_options and metadata_options["consumer_segment"]:
+            schema["properties"]["consumer_segments"]["items"] = {
+                "type": "string",
+                "enum": metadata_options["consumer_segment"]
+            }
+        if "misc_tag" in metadata_options and metadata_options["misc_tag"]:
+            schema["properties"]["miscellaneous_tags"]["items"] = {
+                "type": "string",
+                "enum": metadata_options["misc_tag"]
+            }
+    
+    return schema
 
 
-def extract_metadata_from_text(text: str, max_chars: int = 8000) -> tuple[Metadata, Optional[str]]:
+def extract_metadata_from_text(
+    text: str, 
+    max_chars: int = 8000,
+    metadata_options: Optional[Dict[str, List[str]]] = None
+) -> tuple[Metadata, Optional[str]]:
     """
     Extract metadata from text using Gemini with structured output.
     Used for text-based documents (DOCX, XLSX, TXT).
@@ -74,6 +132,7 @@ def extract_metadata_from_text(text: str, max_chars: int = 8000) -> tuple[Metada
     Args:
         text: Extracted text from document
         max_chars: Maximum characters to send to Gemini (truncate if longer)
+        metadata_options: Dictionary mapping category to list of available values
     
     Returns:
         Tuple of (Metadata object, error message if any)
@@ -90,6 +149,22 @@ def extract_metadata_from_text(text: str, max_chars: int = 8000) -> tuple[Metada
         # Truncate text if too long (keep beginning which usually has important info)
         truncated_text = text[:max_chars] if len(text) > max_chars else text
         
+        # Build metadata options context for prompt
+        options_context = ""
+        if metadata_options:
+            options_parts = []
+            if "methodology" in metadata_options and metadata_options["methodology"]:
+                options_parts.append(f"Research methodologies: {', '.join(metadata_options['methodology'])}")
+            if "study_type" in metadata_options and metadata_options["study_type"]:
+                options_parts.append(f"Study types: {', '.join(metadata_options['study_type'])}")
+            if "consumer_segment" in metadata_options and metadata_options["consumer_segment"]:
+                options_parts.append(f"Consumer segments: {', '.join(metadata_options['consumer_segment'])}")
+            if "misc_tag" in metadata_options and metadata_options["misc_tag"]:
+                options_parts.append(f"Miscellaneous tags: {', '.join(metadata_options['misc_tag'])}")
+            
+            if options_parts:
+                options_context = "\n\nAvailable metadata options (use exact values from lists):\n" + "\n".join("- " + part for part in options_parts)
+        
         prompt = f"""You are an expert analyst. Analyze the provided text from a business document.
 Extract the following metadata and return it as JSON matching the provided schema exactly:
 
@@ -98,13 +173,18 @@ Extract the following metadata and return it as JSON matching the provided schem
 - year: Four-digit year if clearly visible (string or null)
 - company_name: Primary company or organization name (string or null)
 - company_category: One of [FMCG, Automotive, Hospitality, NGO, Technology, Finance, Healthcare, Retail, Energy, Telecom] or null
+- research_methodologies: Array of research methodologies mentioned (e.g., ["Survey", "Focus Group"])
+- study_types: Array of study types mentioned (e.g., ["Market Research", "Consumer Behavior"])
+- consumer_segments: Array of consumer segments mentioned (e.g., ["Millennials", "Gen Z"])
+- miscellaneous_tags: Array of relevant tags/categories (e.g., ["Product Launch", "Brand Awareness"])
 
 Rules:
-- If information is not clearly present in the text, set the field to null
+- If information is not clearly present in the text, set the field to null or empty array
 - Be precise and only extract what you can clearly identify
 - Prioritize the most prominent/important information from headers and beginning
+- For array fields, return empty array [] if none found
 - Return valid JSON with the exact field names specified
-- Use null (not "null" string) for missing values
+- Use null (not "null" string) for missing string values{options_context}
 
 Document Text:
 {truncated_text}"""
@@ -114,7 +194,7 @@ Document Text:
             contents=prompt,
             config={
                 'response_mime_type': 'application/json',
-                'response_schema': create_gemini_schema(),
+                'response_schema': create_gemini_schema(metadata_options),
                 'temperature': 0.1,
             }
         )
@@ -151,8 +231,22 @@ Document Text:
         return Metadata(), f"Gemini API error: {str(e)}"
 
 
-def extract_metadata_with_gemini(images, temp_paths: list) -> tuple[Metadata, Optional[str]]:
-    """Extract metadata from images using Gemini with structured output."""
+def extract_metadata_with_gemini(
+    images, 
+    temp_paths: list,
+    metadata_options: Optional[Dict[str, List[str]]] = None
+) -> tuple[Metadata, Optional[str]]:
+    """
+    Extract metadata from images using Gemini with structured output.
+    
+    Args:
+        images: List of PIL Images
+        temp_paths: List of temporary file paths for images
+        metadata_options: Dictionary mapping category to list of available values
+    
+    Returns:
+        Tuple of (Metadata object, error message if any)
+    """
     if not images:
         return Metadata(), "No images provided for metadata extraction"
     
@@ -162,8 +256,23 @@ def extract_metadata_with_gemini(images, temp_paths: list) -> tuple[Metadata, Op
         return Metadata(), str(e)
     
     try:
-        contents = [
-            """You are an expert analyst. Analyze the provided page images from a business/report PDF.
+        # Build metadata options context for prompt
+        options_context = ""
+        if metadata_options:
+            options_parts = []
+            if "methodology" in metadata_options and metadata_options["methodology"]:
+                options_parts.append(f"Research methodologies: {', '.join(metadata_options['methodology'])}")
+            if "study_type" in metadata_options and metadata_options["study_type"]:
+                options_parts.append(f"Study types: {', '.join(metadata_options['study_type'])}")
+            if "consumer_segment" in metadata_options and metadata_options["consumer_segment"]:
+                options_parts.append(f"Consumer segments: {', '.join(metadata_options['consumer_segment'])}")
+            if "misc_tag" in metadata_options and metadata_options["misc_tag"]:
+                options_parts.append(f"Miscellaneous tags: {', '.join(metadata_options['misc_tag'])}")
+            
+            if options_parts:
+                options_context = "\n\nAvailable metadata options (use exact values from lists):\n" + "\n".join("- " + part for part in options_parts)
+        
+        prompt = f"""You are an expert analyst. Analyze the provided page images from a business/report PDF.
             Extract the following metadata and return it as JSON matching the provided schema exactly:
             
             - title: Main document/report title or prominent heading (string or null)
@@ -171,14 +280,20 @@ def extract_metadata_with_gemini(images, temp_paths: list) -> tuple[Metadata, Op
             - year: Four-digit year if clearly visible (string or null)
             - company_name: Primary company or organization name (string or null)
             - company_category: One of [FMCG, Automotive, Hospitality, NGO, Technology, Finance, Healthcare, Retail, Energy, Telecom] or null
+            - research_methodologies: Array of research methodologies mentioned (e.g., ["Survey", "Focus Group"])
+            - study_types: Array of study types mentioned (e.g., ["Market Research", "Consumer Behavior"])
+            - consumer_segments: Array of consumer segments mentioned (e.g., ["Millennials", "Gen Z"])
+            - miscellaneous_tags: Array of relevant tags/categories (e.g., ["Product Launch", "Brand Awareness"])
             
             Rules:
-            - If information is not clearly visible, set the field to null
+            - If information is not clearly visible, set the field to null or empty array
             - Be precise and only extract what you can clearly see
             - Prioritize the most prominent/important information
+            - For array fields, return empty array [] if none found
             - Return valid JSON with the exact field names specified
-            - Use null (not \"null\" string) for missing values"""
-        ]
+            - Use null (not \"null\" string) for missing string values{options_context}"""
+        
+        contents = [prompt]
         
         for i, temp_path in enumerate(temp_paths):
             try:
@@ -200,7 +315,7 @@ def extract_metadata_with_gemini(images, temp_paths: list) -> tuple[Metadata, Op
             contents=contents,
             config={
                 'response_mime_type': 'application/json',
-                'response_schema': create_gemini_schema(),
+                'response_schema': create_gemini_schema(metadata_options),
             }
         )
         
@@ -276,7 +391,7 @@ def replace_jargons_with_regex(content: str, jargons: List[JargonReplacement]) -
     return processed_content, jargon_replacements_made
 
 
-def anonymize_content(content: str, client_category: Optional[str] = None, jargons: List[JargonReplacement] = [], document_description: Optional[str] = None) -> Tuple[str, str]:
+def anonymize_content(content: str, client_category: Optional[str] = None, company_name: Optional[str] = None, jargons: List[JargonReplacement] = [], document_description: Optional[str] = None) -> Tuple[str, str]:
     """
     Anonymize and restructure content using LLM.
     First applies regex-based jargon replacement, then uses LLM for anonymization and restructuring.
@@ -284,6 +399,7 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
     Args:
         content: The text content to anonymize
         client_category: The category to replace company names with (e.g., "Technology Company")
+        company_name: The specific company name to be replaced with the category
         jargons: List of jargon-replacement pairs
         document_description: Optional description to provide context for better anonymization
         
@@ -300,7 +416,10 @@ def anonymize_content(content: str, client_category: Optional[str] = None, jargo
         # Build category context
         category_context = ""
         if client_category:
-            category_context = f"\n- Replace all company names with: '{client_category}'"
+            if company_name:
+                category_context = f"\n- Replace all instances of '{company_name}' (and any variations/spellings) with the generic category: '{client_category}'"
+            else:
+                category_context = f"\n- Replace all company names with the generic category: '{client_category}'"
         
         # Build document context
         doc_context = ""
@@ -320,6 +439,7 @@ Replace personally identifiable information (PII) with appropriate placeholders:
 - Person names → Generic roles (e.g., "Senior Executive", "Project Manager", "Analyst", "Employee A")
 - Email addresses → "email@company.com"
 - Phone numbers → "+XX XXX XXX XXXX"{category_context}
+- Company names → Replace specific company names with their generic category (e.g., if company name is provided, replace it with the category name)
 - Other PII → Appropriate generic placeholders
 
 **Task 2: Hierarchical Restructuring (Structure ONLY, ZERO Content Changes)**

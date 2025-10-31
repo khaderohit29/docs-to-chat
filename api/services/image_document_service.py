@@ -4,7 +4,7 @@ Service for processing image-based documents (PDF, PPTX) by converting to images
 import os
 import re
 import logging
-from typing import List, Tuple
+from typing import List, Tuple, Optional, Dict
 from PIL import Image
 
 from ..config import settings
@@ -135,13 +135,19 @@ class ImageDocumentService:
         
         return images, errors
     
-    def extract_metadata_from_document(self, file_data: bytes, filename: str) -> Tuple[List[PageResult], Metadata, List[str]]:
+    def extract_metadata_from_document(
+        self, 
+        file_data: bytes, 
+        filename: str,
+        metadata_options: Optional[Dict[str, List[str]]] = None
+    ) -> Tuple[List[PageResult], Metadata, List[str]]:
         """
         Extract metadata from image-based document (PDF or PPTX).
         
         Args:
             file_data: Raw bytes of the file
             filename: Original filename with extension
+            metadata_options: Dictionary mapping category to list of available values from DB
             
         Returns:
             Tuple of (pages, metadata, errors)
@@ -167,7 +173,7 @@ class ImageDocumentService:
             logger.info("Saved %d images temporarily for %s", len(temp_paths), filename)
             
             try:
-                metadata, meta_error = extract_metadata_with_gemini(images, temp_paths)
+                metadata, meta_error = extract_metadata_with_gemini(images, temp_paths, metadata_options=metadata_options)
                 if meta_error:
                     errors.append(f"Metadata extraction error: {meta_error}")
             finally:

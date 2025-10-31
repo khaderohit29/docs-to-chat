@@ -14,6 +14,8 @@ import {
   MultiSelectContent,
   MultiSelectItem,
 } from "@/components/ui/multi-select"
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
+import { Info } from "lucide-react"
 import type { IngestForm } from "@/components/ingest/types"
 import { EditMetadataDialog } from "@/components/ingest/edit-metadata-dialog"
 import { API_CONFIG } from "@/lib/api-config"
@@ -138,6 +140,34 @@ export function StepMetadata({
           </div>
 
           <div className="grid gap-2">
+            <div className="flex items-center gap-2">
+              <Label htmlFor="company-name">Company Name</Label>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center rounded-full focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                    aria-label="Company name information"
+                  >
+                    <Info className="h-4 w-4 text-muted-foreground" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p className="max-w-xs">
+                    The company name will be replaced with the selected company category during document anonymization.
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            </div>
+            <Input
+              id="company-name"
+              placeholder="Enter company name"
+              value={form.company_name || ""}
+              onChange={(e) => setForm((f) => ({ ...f, company_name: e.target.value }))}
+            />
+          </div>
+
+          <div className="grid gap-2">
             <Label>Client Categories</Label>
             <MultiSelect
               values={form.client_categories}
@@ -230,21 +260,6 @@ export function StepMetadata({
                 ))}
               </MultiSelectContent>
             </MultiSelect>
-          </div>
-
-          <div className="grid gap-2 md:col-span-2">
-            <Label className="text-sm font-medium">Detected Client Categories</Label>
-            {form.client_categories.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {form.client_categories.map((c) => (
-                  <span key={c} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-xs">
-                    {c}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <span className="text-sm text-muted-foreground">No categories detected</span>
-            )}
           </div>
         </div>
 

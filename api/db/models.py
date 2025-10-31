@@ -40,6 +40,7 @@ class Document(BaseModel):
     anonymized_title: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     year_of_study: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
     study_region: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, index=True)
+    company_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     status: Mapped[str] = mapped_column(
         String(50),
         default=DocumentStatus.UPLOADED.value,

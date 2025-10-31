@@ -22,7 +22,7 @@ class Base(DeclarativeBase):
 
 class UUIDMixin:
     """Mixin for models that use UUID as primary key"""
-    
+
     id: Mapped[UUID] = mapped_column(
         primary_key=True,
         default=uuid4,

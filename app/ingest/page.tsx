@@ -38,6 +38,7 @@ export default function IngestPage() {
     anonymized_title: "",
     year_of_study: "",
     study_region: "",
+    company_name: "",
     status: "uploaded",
     client_categories: [],
     study_types: [],
@@ -120,7 +121,12 @@ export default function IngestPage() {
         anonymized_title: meta.title || f.anonymized_title,
         study_region: meta.region || f.study_region,
         year_of_study: meta.year || f.year_of_study,
+        company_name: meta.company_name || f.company_name,
         client_categories: meta.company_category ? [meta.company_category] : f.client_categories,
+        research_methodologies: meta.research_methodologies || f.research_methodologies,
+        study_types: meta.study_types || f.study_types,
+        consumer_segments: meta.consumer_segments || f.consumer_segments,
+        miscellaneous_tags: meta.miscellaneous_tags || f.miscellaneous_tags,
       }))
 
       setUploadProgress(100)
@@ -166,6 +172,7 @@ export default function IngestPage() {
       const res = await anonymize.mutateAsync({
         content: documentDescription,
         client_category: form.client_categories[0] || "Company",
+        company_name: form.company_name || undefined,
         jargons: validJargons,
         document_description: documentDescription.slice(0, 500),
       })
@@ -196,6 +203,7 @@ export default function IngestPage() {
         anonymized_title: form.anonymized_title,
         year_of_study: form.year_of_study,
         study_region: form.study_region,
+        company_name: form.company_name || undefined,
         status: "completed",
         client_categories: form.client_categories,
         study_types: form.study_types,
