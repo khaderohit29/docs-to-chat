@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useMemo, useEffect } from "react"
-import { Search, X } from "lucide-react"
+import { Search, X, ChevronDown, Filter } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -31,6 +31,11 @@ import {
   MultiSelectTrigger,
   MultiSelectValue,
 } from "@/components/ui/multi-select"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { useGetAllDocuments, useFilterOptions } from "@/lib/hooks/api"
 
 export default function FilterDialog({ open, onOpenChange, onApplyFilters, currentFilters = [] }) {
@@ -44,6 +49,7 @@ export default function FilterDialog({ open, onOpenChange, onApplyFilters, curre
   const [regionsFilter, setRegionsFilter] = useState([])
   const [yearFrom, setYearFrom] = useState("")
   const [yearTo, setYearTo] = useState("")
+  const [filterDropdownOpen, setFilterDropdownOpen] = useState(false)
   
   const { data: documentsData, isLoading, error } = useGetAllDocuments()
   const { options: metadataOptions, isLoading: metadataLoading } = useFilterOptions()
@@ -172,185 +178,274 @@ export default function FilterDialog({ open, onOpenChange, onApplyFilters, curre
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="min-w-[95vw] w-full max-h-[90vh] flex flex-col p-0">
-        <DialogHeader className="px-6 pt-6 pb-4 border-b">
-          <DialogTitle className="text-2xl">Filter Documents</DialogTitle>
-          <DialogDescription>
-            Search and select documents to filter your chat results. Selected documents will be used for all searches.
-          </DialogDescription>
+        <DialogHeader className="px-6 pt-6 pb-4 border-b flex-shrink-0">
+          <DialogTitle className="text-xl font-semibold">Filter Documents <span className="text-sm ml-2 text-zinc-500 font-normal">(The selected documents will be used for chat.)</span></DialogTitle>
+       
         </DialogHeader>
         
-        <ScrollArea className="flex-1 px-6">
-          <div className="py-4 space-y-4">
-            {/* Search Bar */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-zinc-400" />
-              <Input
-                placeholder="Search by file name or title..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            
-            {/* Filter Controls Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {/* Client Categories */}
-              <div className="space-y-2">
-                <Label className="text-xs font-semibold">Client Categories</Label>
-                <MultiSelect
-                  values={clientCategoriesFilter}
-                  onValuesChange={setClientCategoriesFilter}
-                >
-                  <MultiSelectTrigger className="w-full">
-                    <MultiSelectValue placeholder="Select categories..." />
-                  </MultiSelectTrigger>
-                  <MultiSelectContent>
-                    {metadataLoading ? (
-                      <div className="p-2 text-xs text-zinc-500">Loading...</div>
-                    ) : metadataOptions.client_categories && metadataOptions.client_categories.length > 0 ? (
-                      metadataOptions.client_categories.map((cat) => (
-                        <MultiSelectItem key={cat} value={cat}>
-                          {cat}
-                        </MultiSelectItem>
-                      ))
-                    ) : (
-                      <div className="p-2 text-xs text-zinc-500">No categories available</div>
-                    )}
-                  </MultiSelectContent>
-                </MultiSelect>
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <div className="flex-1 overflow-y-auto overflow-x-auto px-6">
+            <div className="space-y-4 py-4">
+              {/* Search Bar */}
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                <Input
+                  placeholder="Search by file name or title..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10"
+                />
               </div>
               
-              {/* Study Types */}
+              {/* Filters, Clear Button, and Year Range - Three Columns */}
+              <div className="grid grid-cols-3 gap-4">
+              {/* Filters Dropdown Column */}
               <div className="space-y-2">
-                <Label className="text-xs font-semibold">Study Types</Label>
-                <MultiSelect
-                  values={studyTypesFilter}
-                  onValuesChange={setStudyTypesFilter}
-                >
-                  <MultiSelectTrigger className="w-full">
-                    <MultiSelectValue placeholder="Select study types..." />
-                  </MultiSelectTrigger>
-                  <MultiSelectContent>
-                    {metadataLoading ? (
-                      <div className="p-2 text-xs text-zinc-500">Loading...</div>
-                    ) : metadataOptions.study_types && metadataOptions.study_types.length > 0 ? (
-                      metadataOptions.study_types.map((type) => (
-                        <MultiSelectItem key={type} value={type}>
-                          {type}
-                        </MultiSelectItem>
-                      ))
-                    ) : (
-                      <div className="p-2 text-xs text-zinc-500">No study types available</div>
-                    )}
-                  </MultiSelectContent>
-                </MultiSelect>
+                <Label className="text-xs font-semibold">Filters</Label>
+                <Popover open={filterDropdownOpen} onOpenChange={setFilterDropdownOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className="w-full justify-between h-9"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Filter className="h-4 w-4" />
+                        <span>
+                          {clientCategoriesFilter.length + studyTypesFilter.length + researchMethodologiesFilter.length + consumerSegmentsFilter.length + miscTagsFilter.length + regionsFilter.length > 0
+                            ? `${clientCategoriesFilter.length + studyTypesFilter.length + researchMethodologiesFilter.length + consumerSegmentsFilter.length + miscTagsFilter.length + regionsFilter.length} filter${(clientCategoriesFilter.length + studyTypesFilter.length + researchMethodologiesFilter.length + consumerSegmentsFilter.length + miscTagsFilter.length + regionsFilter.length) !== 1 ? 's' : ''} active`
+                            : 'Select filters...'}
+                        </span>
+                      </div>
+                      <ChevronDown className="h-4 w-4 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[900px] max-w-[95vw] p-4 max-h-[600px] min-h-[400px] overflow-y-auto" align="start">
+                    <div className="space-y-4">
+                      {/* Multi-Column Layout */}
+                      <div className="grid grid-cols-6 gap-3">
+                        {/* Client Categories Column */}
+                        <div className="space-y-2">
+                          <Label className="text-xs font-semibold">Client Categories</Label>
+                          <ScrollArea className="min-h-[300px] max-h-[500px]">
+                            <div className="space-y-2 pr-3">
+                              {metadataLoading ? (
+                                <div className="p-2 text-xs text-zinc-500">Loading...</div>
+                              ) : metadataOptions.client_categories && metadataOptions.client_categories.length > 0 ? (
+                                metadataOptions.client_categories.map((cat) => (
+                                  <div key={cat} className="flex items-center space-x-2">
+                                    <Checkbox
+                                      id={`cat-${cat}`}
+                                      checked={clientCategoriesFilter.includes(cat)}
+                                      onCheckedChange={(checked) => {
+                                        if (checked) {
+                                          setClientCategoriesFilter([...clientCategoriesFilter, cat])
+                                        } else {
+                                          setClientCategoriesFilter(clientCategoriesFilter.filter(c => c !== cat))
+                                        }
+                                      }}
+                                    />
+                                    <label
+                                      htmlFor={`cat-${cat}`}
+                                      className="text-xs cursor-pointer leading-tight"
+                                    >
+                                      {cat}
+                                    </label>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="p-2 text-xs text-zinc-500">No categories available</div>
+                              )}
+                            </div>
+                          </ScrollArea>
+                        </div>
+
+                        {/* Study Types Column */}
+                        <div className="space-y-2">
+                          <Label className="text-xs font-semibold">Study Types</Label>
+                          <ScrollArea className="min-h-[300px] max-h-[500px]">
+                            <div className="space-y-2 pr-3">
+                              {metadataLoading ? (
+                                <div className="p-2 text-xs text-zinc-500">Loading...</div>
+                              ) : metadataOptions.study_types && metadataOptions.study_types.length > 0 ? (
+                                metadataOptions.study_types.map((type) => (
+                                  <div key={type} className="flex items-center space-x-2">
+                                    <Checkbox
+                                      id={`type-${type}`}
+                                      checked={studyTypesFilter.includes(type)}
+                                      onCheckedChange={(checked) => {
+                                        if (checked) {
+                                          setStudyTypesFilter([...studyTypesFilter, type])
+                                        } else {
+                                          setStudyTypesFilter(studyTypesFilter.filter(t => t !== type))
+                                        }
+                                      }}
+                                    />
+                                    <label
+                                      htmlFor={`type-${type}`}
+                                      className="text-xs cursor-pointer leading-tight"
+                                    >
+                                      {type}
+                                    </label>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="p-2 text-xs text-zinc-500">No study types available</div>
+                              )}
+                            </div>
+                          </ScrollArea>
+                        </div>
+
+                        {/* Research Methodologies Column */}
+                        <div className="space-y-2">
+                          <Label className="text-xs font-semibold">Research Methodologies</Label>
+                          <ScrollArea className="min-h-[300px] max-h-[500px]">
+                            <div className="space-y-2 pr-3">
+                              {metadataLoading ? (
+                                <div className="p-2 text-xs text-zinc-500">Loading...</div>
+                              ) : metadataOptions.research_methodologies && metadataOptions.research_methodologies.length > 0 ? (
+                                metadataOptions.research_methodologies.map((meth) => (
+                                  <div key={meth} className="flex items-center space-x-2">
+                                    <Checkbox
+                                      id={`meth-${meth}`}
+                                      checked={researchMethodologiesFilter.includes(meth)}
+                                      onCheckedChange={(checked) => {
+                                        if (checked) {
+                                          setResearchMethodologiesFilter([...researchMethodologiesFilter, meth])
+                                        } else {
+                                          setResearchMethodologiesFilter(researchMethodologiesFilter.filter(m => m !== meth))
+                                        }
+                                      }}
+                                    />
+                                    <label
+                                      htmlFor={`meth-${meth}`}
+                                      className="text-xs cursor-pointer leading-tight"
+                                    >
+                                      {meth}
+                                    </label>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="p-2 text-xs text-zinc-500">No methodologies available</div>
+                              )}
+                            </div>
+                          </ScrollArea>
+                        </div>
+
+                        {/* Consumer Segments Column */}
+                        <div className="space-y-2">
+                          <Label className="text-xs font-semibold">Consumer Segments</Label>
+                          <ScrollArea className="min-h-[300px] max-h-[500px]">
+                            <div className="space-y-2 pr-3">
+                              {metadataLoading ? (
+                                <div className="p-2 text-xs text-zinc-500">Loading...</div>
+                              ) : metadataOptions.consumer_segments && metadataOptions.consumer_segments.length > 0 ? (
+                                metadataOptions.consumer_segments.map((seg) => (
+                                  <div key={seg} className="flex items-center space-x-2">
+                                    <Checkbox
+                                      id={`seg-${seg}`}
+                                      checked={consumerSegmentsFilter.includes(seg)}
+                                      onCheckedChange={(checked) => {
+                                        if (checked) {
+                                          setConsumerSegmentsFilter([...consumerSegmentsFilter, seg])
+                                        } else {
+                                          setConsumerSegmentsFilter(consumerSegmentsFilter.filter(s => s !== seg))
+                                        }
+                                      }}
+                                    />
+                                    <label
+                                      htmlFor={`seg-${seg}`}
+                                      className="text-xs cursor-pointer leading-tight"
+                                    >
+                                      {seg}
+                                    </label>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="p-2 text-xs text-zinc-500">No segments available</div>
+                              )}
+                            </div>
+                          </ScrollArea>
+                        </div>
+
+                        {/* Miscellaneous Tags Column */}
+                        <div className="space-y-2">
+                          <Label className="text-xs font-semibold">Miscellaneous Tags</Label>
+                          <ScrollArea className="min-h-[300px] max-h-[500px]">
+                            <div className="space-y-2 pr-3">
+                              {metadataLoading ? (
+                                <div className="p-2 text-xs text-zinc-500">Loading...</div>
+                              ) : metadataOptions.miscellaneous_tags && metadataOptions.miscellaneous_tags.length > 0 ? (
+                                metadataOptions.miscellaneous_tags.map((tag) => (
+                                  <div key={tag} className="flex items-center space-x-2">
+                                    <Checkbox
+                                      id={`tag-${tag}`}
+                                      checked={miscTagsFilter.includes(tag)}
+                                      onCheckedChange={(checked) => {
+                                        if (checked) {
+                                          setMiscTagsFilter([...miscTagsFilter, tag])
+                                        } else {
+                                          setMiscTagsFilter(miscTagsFilter.filter(t => t !== tag))
+                                        }
+                                      }}
+                                    />
+                                    <label
+                                      htmlFor={`tag-${tag}`}
+                                      className="text-xs cursor-pointer leading-tight"
+                                    >
+                                      {tag}
+                                    </label>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="p-2 text-xs text-zinc-500">No tags available</div>
+                              )}
+                            </div>
+                          </ScrollArea>
+                        </div>
+
+                        {/* Study Regions Column */}
+                        <div className="space-y-2">
+                          <Label className="text-xs font-semibold">Study Regions</Label>
+                          <ScrollArea className="min-h-[300px] max-h-[500px]">
+                            <div className="space-y-2 pr-3">
+                              {metadataLoading ? (
+                                <div className="p-2 text-xs text-zinc-500">Loading...</div>
+                              ) : metadataOptions.study_regions && metadataOptions.study_regions.length > 0 ? (
+                                metadataOptions.study_regions.map((region) => (
+                                  <div key={region} className="flex items-center space-x-2">
+                                    <Checkbox
+                                      id={`region-${region}`}
+                                      checked={regionsFilter.includes(region)}
+                                      onCheckedChange={(checked) => {
+                                        if (checked) {
+                                          setRegionsFilter([...regionsFilter, region])
+                                        } else {
+                                          setRegionsFilter(regionsFilter.filter(r => r !== region))
+                                        }
+                                      }}
+                                    />
+                                    <label
+                                      htmlFor={`region-${region}`}
+                                      className="text-xs cursor-pointer leading-tight"
+                                    >
+                                      {region}
+                                    </label>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="p-2 text-xs text-zinc-500">No regions available</div>
+                              )}
+                            </div>
+                          </ScrollArea>
+                        </div>
+                      </div>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               </div>
-              
-              {/* Research Methodologies */}
-              <div className="space-y-2">
-                <Label className="text-xs font-semibold">Research Methodologies</Label>
-                <MultiSelect
-                  values={researchMethodologiesFilter}
-                  onValuesChange={setResearchMethodologiesFilter}
-                >
-                  <MultiSelectTrigger className="w-full">
-                    <MultiSelectValue placeholder="Select methodologies..." />
-                  </MultiSelectTrigger>
-                  <MultiSelectContent>
-                    {metadataLoading ? (
-                      <div className="p-2 text-xs text-zinc-500">Loading...</div>
-                    ) : metadataOptions.research_methodologies && metadataOptions.research_methodologies.length > 0 ? (
-                      metadataOptions.research_methodologies.map((meth) => (
-                        <MultiSelectItem key={meth} value={meth}>
-                          {meth}
-                        </MultiSelectItem>
-                      ))
-                    ) : (
-                      <div className="p-2 text-xs text-zinc-500">No methodologies available</div>
-                    )}
-                  </MultiSelectContent>
-                </MultiSelect>
-              </div>
-              
-              {/* Consumer Segments */}
-              <div className="space-y-2">
-                <Label className="text-xs font-semibold">Consumer Segments</Label>
-                <MultiSelect
-                  values={consumerSegmentsFilter}
-                  onValuesChange={setConsumerSegmentsFilter}
-                >
-                  <MultiSelectTrigger className="w-full">
-                    <MultiSelectValue placeholder="Select segments..." />
-                  </MultiSelectTrigger>
-                  <MultiSelectContent>
-                    {metadataLoading ? (
-                      <div className="p-2 text-xs text-zinc-500">Loading...</div>
-                    ) : metadataOptions.consumer_segments && metadataOptions.consumer_segments.length > 0 ? (
-                      metadataOptions.consumer_segments.map((seg) => (
-                        <MultiSelectItem key={seg} value={seg}>
-                          {seg}
-                        </MultiSelectItem>
-                      ))
-                    ) : (
-                      <div className="p-2 text-xs text-zinc-500">No segments available</div>
-                    )}
-                  </MultiSelectContent>
-                </MultiSelect>
-              </div>
-              
-              {/* Miscellaneous Tags */}
-              <div className="space-y-2">
-                <Label className="text-xs font-semibold">Miscellaneous Tags</Label>
-                <MultiSelect
-                  values={miscTagsFilter}
-                  onValuesChange={setMiscTagsFilter}
-                >
-                  <MultiSelectTrigger className="w-full">
-                    <MultiSelectValue placeholder="Select tags..." />
-                  </MultiSelectTrigger>
-                  <MultiSelectContent>
-                    {metadataLoading ? (
-                      <div className="p-2 text-xs text-zinc-500">Loading...</div>
-                    ) : metadataOptions.miscellaneous_tags && metadataOptions.miscellaneous_tags.length > 0 ? (
-                      metadataOptions.miscellaneous_tags.map((tag) => (
-                        <MultiSelectItem key={tag} value={tag}>
-                          {tag}
-                        </MultiSelectItem>
-                      ))
-                    ) : (
-                      <div className="p-2 text-xs text-zinc-500">No tags available</div>
-                    )}
-                  </MultiSelectContent>
-                </MultiSelect>
-              </div>
-              
-              {/* Study Regions */}
-              <div className="space-y-2">
-                <Label className="text-xs font-semibold">Study Regions</Label>
-                <MultiSelect
-                  values={regionsFilter}
-                  onValuesChange={setRegionsFilter}
-                >
-                  <MultiSelectTrigger className="w-full">
-                    <MultiSelectValue placeholder="Select regions..." />
-                  </MultiSelectTrigger>
-                  <MultiSelectContent>
-                    {metadataLoading ? (
-                      <div className="p-2 text-xs text-zinc-500">Loading...</div>
-                    ) : metadataOptions.study_regions && metadataOptions.study_regions.length > 0 ? (
-                      metadataOptions.study_regions.map((region) => (
-                        <MultiSelectItem key={region} value={region}>
-                          {region}
-                        </MultiSelectItem>
-                      ))
-                    ) : (
-                      <div className="p-2 text-xs text-zinc-500">No regions available</div>
-                    )}
-                  </MultiSelectContent>
-                </MultiSelect>
-              </div>
-              
-              {/* Year Range */}
+
+
+              {/* Year Range Column */}
               <div className="space-y-2">
                 <Label className="text-xs font-semibold">Year Range</Label>
                 <div className="grid grid-cols-2 gap-2">
@@ -370,40 +465,42 @@ export default function FilterDialog({ open, onOpenChange, onApplyFilters, curre
                   />
                 </div>
               </div>
+
+
+              
+              {/* Clear Filters Button Column */}
+              <div className="flex flex-col justify-end items-end">
+                {hasActiveFilters && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={handleClear}
+                    className="h-9 text-white"
+                  >
+                    <X className="h-3.5 w-3.5 mr-1 text-white" />
+                    Clear All Filters
+                  </Button>
+                )}
+              </div>
             </div>
+
             
-            {/* Clear Filters Button */}
-            {hasActiveFilters && (
-              <div className="flex justify-end">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleClear}
-                  className="h-8"
-                >
-                  <X className="h-3.5 w-3.5 mr-1" />
-                  Clear All Filters
-                </Button>
-              </div>
-            )}
             
-            {/* Selected Count */}
-            <div className="flex items-center justify-between text-sm border-t pt-3">
-              <div className="text-zinc-600 dark:text-zinc-400">
-                {selectedDocuments.size} of {documents.length} documents selected
-              </div>
-              {filteredDocuments.length < documents.length && (
+              {/* Selected Count */}
+              <div className="flex items-center justify-between text-sm pt-1">
                 <div className="text-zinc-600 dark:text-zinc-400">
-                  Showing {filteredDocuments.length} filtered documents
+                  {selectedDocuments.size} of {documents.length} documents selected
                 </div>
-              )}
-            </div>
-          </div>
-        </ScrollArea>
-        
-        {/* Table Section with Horizontal Scroll */}
-        <div className="px-6 pb-4 border-t">
-          <div className="overflow-x-auto">
+                {filteredDocuments.length < documents.length && (
+                  <div className="text-zinc-600 dark:text-zinc-400">
+                    Showing {filteredDocuments.length} filtered documents
+                  </div>
+                )}
+              </div>
+              
+              {/* Table Section with Horizontal Scroll */}
+              <div className="border-t pt-4 -mx-6 px-6">
+                <div className="overflow-x-auto w-full">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-12 gap-3">
                 <div className="animate-spin h-8 w-8 border-4 border-zinc-300 border-t-zinc-900 rounded-full dark:border-zinc-700 dark:border-t-zinc-100"></div>
@@ -552,10 +649,13 @@ export default function FilterDialog({ open, onOpenChange, onApplyFilters, curre
                 </TableBody>
               </Table>
             )}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         
-        <DialogFooter className="px-6 py-4 border-t">
+        <DialogFooter className="px-6 py-4 border-t flex-shrink-0">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
