@@ -261,6 +261,7 @@ export default function AIAssistantUI() {
             setSidebarOpen={setSidebarOpen}
             onFilterChange={setDocumentFilters}
             currentFilters={documentFilters}
+            onClearFilters={() => setDocumentFilters([])}
           />
           <ChatPane
             ref={composerRef}

@@ -5,10 +5,11 @@ import { Send, Loader2, Plus, Mic, BarChart3, Filter } from "lucide-react"
 import ComposerActionsPopover from "./ComposerActionsPopover"
 import MetadataFilters, { ActiveFilters } from "./MetadataFilters"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cls } from "./utils"
 
-const Composer = forwardRef(function Composer({ onSend, busy, extraContent, filters, onFiltersChange, sqlMode, onSqlModeChange }, ref) {
+const Composer = forwardRef(function Composer({ onSend, busy, extraContent, filters, onFiltersChange, sqlMode, onSqlModeChange, documentFilters = [] }, ref) {
   const [value, setValue] = useState("")
   const [sending, setSending] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
@@ -213,19 +214,30 @@ const Composer = forwardRef(function Composer({ onSend, busy, extraContent, filt
       )}
 
       <div className="mx-auto mt-2 max-w-3xl px-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-        Press{" "}
-        <kbd className="rounded border border-zinc-300 bg-zinc-50 px-1 dark:border-zinc-600 dark:bg-zinc-800">
-          Enter
-        </kbd>{" "}
-        to send ·{" "}
-        <kbd className="rounded border border-zinc-300 bg-zinc-50 px-1 dark:border-zinc-600 dark:bg-zinc-800">
-          Shift
-        </kbd>
-        +
-        <kbd className="rounded border border-zinc-300 bg-zinc-50 px-1 dark:border-zinc-600 dark:bg-zinc-800">
-          Enter
-        </kbd>{" "}
-        for newline
+        {documentFilters && documentFilters.length > 0 ? (
+          <div className="flex items-center gap-2">
+            <span>Filtering by</span>
+            <Badge variant="secondary" className="text-[11px] px-2 py-0.5 font-semibold">
+              {documentFilters.length} document{documentFilters.length !== 1 ? 's' : ''}
+            </Badge>
+          </div>
+        ) : (
+          <>
+            Press{" "}
+            <kbd className="rounded border border-zinc-300 bg-zinc-50 px-1 dark:border-zinc-600 dark:bg-zinc-800">
+              Enter
+            </kbd>{" "}
+            to send ·{" "}
+            <kbd className="rounded border border-zinc-300 bg-zinc-50 px-1 dark:border-zinc-600 dark:bg-zinc-800">
+              Shift
+            </kbd>
+            +
+            <kbd className="rounded border border-zinc-300 bg-zinc-50 px-1 dark:border-zinc-600 dark:bg-zinc-800">
+              Enter
+            </kbd>{" "}
+            for newline
+          </>
+        )}
       </div>
     </div>
   )

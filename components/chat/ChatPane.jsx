@@ -1,14 +1,20 @@
 "use client"
 
 import { useState, forwardRef, useImperativeHandle, useRef } from "react"
-import { Pencil, RefreshCw, Check, X, Square, Filter } from "lucide-react"
+import { Pencil, RefreshCw, Check, X, Square, Filter, FileText } from "lucide-react"
 import Message from "./Message"
 import Composer from "./Composer"
 import { cls, timeAgo } from "./utils"
 import { useSearchDocuments, useGetAllDocuments } from "@/lib/hooks/api"
 import { Streamdown } from "streamdown"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 
 function ThinkingMessage({ onPause }) {
   return (
@@ -58,10 +64,22 @@ const ChatPane = forwardRef(function ChatPane(
   const searchDocuments = useSearchDocuments()
   const { data: documentsData } = useGetAllDocuments()
   
-  // Get document names for display
-  const getDocumentName = (docId) => {
+  // Get document details for display
+  const getDocumentDetails = (docId) => {
     const doc = documentsData?.documents?.find(d => d.id === docId)
-    return doc?.file_name || doc?.anonymized_title || docId
+    if (!doc) return null
+    return {
+      id: doc.id,
+      fileName: doc.file_name,
+      title: doc.anonymized_title,
+      year: doc.year_of_study,
+      region: doc.study_region,
+      clientCategories: doc.client_categories || [],
+      studyTypes: doc.study_types || [],
+      researchMethodologies: doc.research_methodologies || [],
+      consumerSegments: doc.consumer_segments || [],
+      miscTags: doc.miscellaneous_tags || []
+    }
   }
 
   useImperativeHandle(
@@ -109,36 +127,6 @@ const ChatPane = forwardRef(function ChatPane(
           <div className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
             Updated {timeAgo(conversation.updatedAt)} · {count} messages
           </div>
-          
-          {/* Active Filters Display */}
-          {documentFilters && documentFilters.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 p-3 rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/30">
-              <Filter className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span className="text-xs font-medium text-blue-700 dark:text-blue-300">
-                Filtering by {documentFilters.length} document{documentFilters.length !== 1 ? 's' : ''}:
-              </span>
-              {documentFilters.slice(0, 3).map((docId) => (
-                <Badge key={docId} variant="secondary" className="text-xs">
-                  {getDocumentName(docId)}
-                </Badge>
-              ))}
-              {documentFilters.length > 3 && (
-                <Badge variant="secondary" className="text-xs">
-                  +{documentFilters.length - 3} more
-                </Badge>
-              )}
-              {onClearFilters && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={onClearFilters}
-                  className="h-6 px-2 text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400"
-                >
-                  Clear filters
-                </Button>
-              )}
-            </div>
-          )}
 
 
         {messages.length === 0 ? (
@@ -149,9 +137,98 @@ const ChatPane = forwardRef(function ChatPane(
               </svg>
             </div>
             <h3 className="mb-2 text-lg font-medium text-zinc-900 dark:text-zinc-100">Start a conversation</h3>
-            <p className="text-center text-sm text-zinc-500 dark:text-zinc-400 max-w-md">
+            <p className="text-center text-sm text-zinc-500 dark:text-zinc-400 max-w-md mb-6">
               Say hello to begin chatting with your AI assistant. Ask questions, get help, or explore what's possible.
             </p>
+            
+            {documentFilters && documentFilters.length > 0 && (
+              <div className="w-full max-w-2xl mt-4">
+                <Accordion type="single" collapsible className="rounded-lg border border-border bg-muted/30 overflow-hidden">
+                  <AccordionItem value="filters" className="border-0">
+                    <AccordionTrigger className="px-4 hover:no-underline hover:bg-accent">
+                      <div className="flex items-center gap-2 flex-1">
+                        <Filter className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm text-foreground">
+                          Filtering by {documentFilters.length} document{documentFilters.length !== 1 ? 's' : ''}
+                        </span>
+                        {onClearFilters && (
+                          <Button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onClearFilters()
+                            }}
+                            variant="ghost"
+                            size="sm"
+                            className="ml-auto h-6 px-2 text-xs"
+                          >
+                            Clear filters
+                          </Button>
+                        )}
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="px-4 pb-4">
+                      <div className="space-y-2 pt-2">
+                        {documentFilters.map((docId) => {
+                          const doc = getDocumentDetails(docId)
+                          if (!doc) return null
+                          
+                          return (
+                            <div
+                              key={docId}
+                              className="p-3 rounded-md border border-border bg-card hover:border-ring transition-colors"
+                            >
+                              <div className="flex items-start gap-3">
+                                <FileText className="h-4 w-4 text-muted-foreground mt-0.5 flex-shrink-0" />
+                                <div className="flex-1 min-w-0 space-y-2 break-words">
+                                  <div>
+                                    <h4 className="font-medium text-sm text-foreground break-words line-clamp-2">
+                                      {doc.title || doc.fileName}
+                                    </h4>
+                                    {doc.title && doc.fileName !== doc.title && (
+                                      <p className="text-xs text-muted-foreground break-all mt-0.5 line-clamp-1">
+                                        {doc.fileName}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                                    {doc.year && (
+                                      <span className="flex items-center gap-1">
+                                        <span className="font-medium">Year:</span>
+                                        <span>{doc.year}</span>
+                                      </span>
+                                    )}
+                                    {doc.region && (
+                                      <span className="flex items-center gap-1">
+                                        <span className="font-medium">Region:</span>
+                                        <span>{doc.region}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {doc.clientCategories.length > 0 &&
+                                      doc.clientCategories.slice(0, 3).map((cat, idx) => (
+                                        <Badge key={idx} variant="secondary" className="text-[10px] px-1.5 py-0 whitespace-normal break-words">
+                                          {cat}
+                                        </Badge>
+                                      ))}
+                                    {doc.studyTypes.length > 0 &&
+                                      doc.studyTypes.slice(0, 3).map((type, idx) => (
+                                        <Badge key={idx} variant="outline" className="text-[10px] px-1.5 py-0 whitespace-normal break-words">
+                                          {type}
+                                        </Badge>
+                                      ))}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -214,6 +291,7 @@ const ChatPane = forwardRef(function ChatPane(
 
       <Composer
         ref={composerRef}
+        documentFilters={documentFilters}
         onSend={async (text) => {
           if (!text.trim()) return
           setBusy(true)
