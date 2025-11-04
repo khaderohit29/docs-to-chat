@@ -99,6 +99,22 @@ class MetadataFilterBuilder:
             except Exception as e:
                 logger.warning(f"Error processing study_region filter: {e}")
         
+        # Document IDs filter (for filtering by specific documents)
+        if 'document_ids' in filters and filters['document_ids']:
+            try:
+                doc_ids = filters['document_ids']
+                if isinstance(doc_ids, list) and len(doc_ids) > 0:
+                    # Convert UUIDs to strings if necessary
+                    doc_id_strs = [str(doc_id) for doc_id in doc_ids]
+                    param_name = f"document_ids_{param_counter}"
+                    # Use ANY for IN-like behavior with array parameter
+                    conditions.append(f"d.id::text = ANY(:{param_name})")
+                    param_dict[param_name] = doc_id_strs
+                    param_counter += 1
+                    logger.info(f"Added document_ids filter: {len(doc_id_strs)} documents")
+            except Exception as e:
+                logger.warning(f"Error processing document_ids filter: {e}")
+        
         # Array filters (uses && operator for array overlap)
         array_fields = {
             'client_categories': 'client_categories',

@@ -10,6 +10,7 @@ export const API_CONFIG = {
   endpoints: {
     // Search and Chat
     searchDocuments: '/search-documents',
+    allDocuments: '/documents',
     
     // Document Processing
     submitDocument: '/submit-document',

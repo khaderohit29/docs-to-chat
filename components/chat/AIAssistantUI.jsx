@@ -51,6 +51,9 @@ export default function AIAssistantUI() {
 
   const [isThinking, setIsThinking] = useState(false)
   const [thinkingConvId, setThinkingConvId] = useState(null)
+  
+  // Document filters state
+  const [documentFilters, setDocumentFilters] = useState([])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -90,11 +93,7 @@ export default function AIAssistantUI() {
     .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
     .slice(0, 10)
 
-  const folderCounts = React.useMemo(() => {
-    const map = Object.fromEntries(folders.map((f) => [f.name, 0]))
-    for (const c of conversations) if (map[c.folder] != null) map[c.folder] += 1
-    return map
-  }, [conversations, folders])
+
 
   const togglePin = useCallback((id) => {
     setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)))
@@ -256,7 +255,13 @@ export default function AIAssistantUI() {
         />
 
         <main className="relative flex min-w-0 flex-1 flex-col">
-          <Header createNewChat={createNewChat} sidebarCollapsed={sidebarCollapsed} setSidebarOpen={setSidebarOpen} />
+          <Header 
+            createNewChat={createNewChat} 
+            sidebarCollapsed={sidebarCollapsed} 
+            setSidebarOpen={setSidebarOpen}
+            onFilterChange={setDocumentFilters}
+            currentFilters={documentFilters}
+          />
           <ChatPane
             ref={composerRef}
             conversation={selected}
@@ -268,6 +273,8 @@ export default function AIAssistantUI() {
             setIsThinking={setIsThinking}
             setThinkingConvId={setThinkingConvId}
             conversationId={selected?.id}
+            documentFilters={documentFilters}
+            onClearFilters={() => setDocumentFilters([])}
           />
         </main>
       </div>

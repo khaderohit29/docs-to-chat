@@ -17,7 +17,6 @@ export type {
   DocumentSearchRequest,
   DocumentSearchResponse,
   DocumentSearchResult,
-  DocumentChunk,
   MetadataOptionsResponse,
   MetadataOption,
   ExtractMetadataRequest,
@@ -26,6 +25,8 @@ export type {
   AnonymizeResponse,
   DocumentSubmitRequest,
   DocumentSubmitResponse,
+  useSearchDocuments,
+  useGetAllDocuments,
 } from './api'
 
 // ============================================================================

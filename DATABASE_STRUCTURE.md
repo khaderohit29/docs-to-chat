@@ -249,3 +249,4 @@ WHERE 'FMCG' = ANY(client_categories)
 
 
 
+

@@ -559,6 +559,63 @@ async def search_documents(
         )
 
 
+@app.get("/documents")
+async def get_all_documents(
+    limit: int = 1000,
+    skip: int = 0,
+    doc_repo: DocumentRepository = Depends(get_document_repository),
+) -> Dict[str, Any]:
+    """
+    Get all documents with their metadata for filtering.
+    
+    Args:
+        limit: Maximum number of documents to return (default 1000)
+        skip: Number of documents to skip (default 0)
+        doc_repo: Document repository
+        
+    Returns:
+        List of all documents with metadata
+    """
+    try:
+        # Fetch documents with pagination
+        documents = await doc_repo.get_all(skip=skip, limit=limit)
+        
+        logger.info(f"Fetched {len(documents)} documents for filter dialog")
+        
+        # Convert to response format
+        document_list = [
+            {
+                "id": str(doc.id),
+                "file_name": doc.file_name,
+                "anonymized_title": doc.anonymized_title,
+                "year_of_study": doc.year_of_study,
+                "study_region": doc.study_region,
+                "client_categories": doc.client_categories or [],
+                "study_types": doc.study_types or [],
+                "research_methodologies": doc.research_methodologies or [],
+                "consumer_segments": doc.consumer_segments or [],
+                "miscellaneous_tags": doc.miscellaneous_tags or [],
+                "status": doc.status,
+                "created_at": doc.created_at.isoformat() if doc.created_at else None,
+            }
+            for doc in documents
+        ]
+        
+        return {
+            "success": True,
+            "documents": document_list,
+            "total": len(document_list),
+        }
+    except Exception as e:
+        logger.exception("Error fetching all documents")
+        return {
+            "success": False,
+            "documents": [],
+            "total": 0,
+            "errors": [str(e)],
+        }
+
+
 @app.get("/metadata-options", response_model=MetadataOptionsResponse)
 async def get_metadata_options(
     metadata_repo: MetadataRepository = Depends(get_metadata_repository),
@@ -811,6 +868,7 @@ async def root():
             "generate_description": "/generate-description",
             "submit_document": "/submit-document",
             "search_documents": "/search-documents",
+            "documents": "/documents",
             "metadata_options": "/metadata-options",
         },
     }

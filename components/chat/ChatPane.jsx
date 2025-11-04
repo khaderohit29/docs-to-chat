@@ -1,12 +1,14 @@
 "use client"
 
 import { useState, forwardRef, useImperativeHandle, useRef } from "react"
-import { Pencil, RefreshCw, Check, X, Square } from "lucide-react"
+import { Pencil, RefreshCw, Check, X, Square, Filter } from "lucide-react"
 import Message from "./Message"
 import Composer from "./Composer"
 import { cls, timeAgo } from "./utils"
-import { useSearchDocuments } from "../../app/chat/hooks"
+import { useSearchDocuments, useGetAllDocuments } from "@/lib/hooks/api"
 import { Streamdown } from "streamdown"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 
 function ThinkingMessage({ onPause }) {
   return (
@@ -31,7 +33,19 @@ function ThinkingMessage({ onPause }) {
 }
 
 const ChatPane = forwardRef(function ChatPane(
-  { conversation, onSend, onEditMessage, onResendMessage, isThinking, onPauseThinking, setIsThinking, setThinkingConvId, conversationId },
+  { 
+    conversation, 
+    onSend, 
+    onEditMessage, 
+    onResendMessage, 
+    isThinking, 
+    onPauseThinking, 
+    setIsThinking, 
+    setThinkingConvId, 
+    conversationId,
+    documentFilters = [],
+    onClearFilters
+  },
   ref,
 ) {
   const [editingId, setEditingId] = useState(null)
@@ -42,6 +56,13 @@ const ChatPane = forwardRef(function ChatPane(
   const composerRef = useRef(null)
   
   const searchDocuments = useSearchDocuments()
+  const { data: documentsData } = useGetAllDocuments()
+  
+  // Get document names for display
+  const getDocumentName = (docId) => {
+    const doc = documentsData?.documents?.find(d => d.id === docId)
+    return doc?.file_name || doc?.anonymized_title || docId
+  }
 
   useImperativeHandle(
     ref,
@@ -88,6 +109,36 @@ const ChatPane = forwardRef(function ChatPane(
           <div className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
             Updated {timeAgo(conversation.updatedAt)} · {count} messages
           </div>
+          
+          {/* Active Filters Display */}
+          {documentFilters && documentFilters.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 p-3 rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/30">
+              <Filter className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+              <span className="text-xs font-medium text-blue-700 dark:text-blue-300">
+                Filtering by {documentFilters.length} document{documentFilters.length !== 1 ? 's' : ''}:
+              </span>
+              {documentFilters.slice(0, 3).map((docId) => (
+                <Badge key={docId} variant="secondary" className="text-xs">
+                  {getDocumentName(docId)}
+                </Badge>
+              ))}
+              {documentFilters.length > 3 && (
+                <Badge variant="secondary" className="text-xs">
+                  +{documentFilters.length - 3} more
+                </Badge>
+              )}
+              {onClearFilters && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onClearFilters}
+                  className="h-6 px-2 text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400"
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+          )}
 
 
         {messages.length === 0 ? (
@@ -174,11 +225,12 @@ const ChatPane = forwardRef(function ChatPane(
           setThinkingConvId(conversationId)
           
           try {
-            // Search documents and get AI response with metadata filters
+            // Search documents and get AI response with metadata filters and document filters
             const result = await searchDocuments.mutateAsync({
               query: text,
               limit: 10,
-              filters: { ...metadataFilters, force_sql_mode: sqlMode }
+              filters: { ...metadataFilters, force_sql_mode: sqlMode },
+              document_ids: documentFilters.length > 0 ? documentFilters : undefined
             })
             
             // Add AI response after receiving it

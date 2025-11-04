@@ -163,6 +163,9 @@ class DocumentSearchRequest(BaseModel):
     study_region: Optional[str] = None
     status: Optional[str] = None
     
+    # Document ID filter for filtering by specific documents
+    document_ids: Optional[List[UUID]] = None
+    
     def get_filters(self) -> dict:
         """Get non-None filters as dictionary"""
         filters = {}
@@ -180,6 +183,8 @@ class DocumentSearchRequest(BaseModel):
             filters["study_region"] = self.study_region
         if self.status:
             filters["status"] = self.status
+        if self.document_ids:
+            filters["document_ids"] = self.document_ids
         return filters
     
     model_config = ConfigDict(from_attributes=True)

@@ -1,12 +1,15 @@
 "use client"
-import { Asterisk, MoreHorizontal, Menu, ChevronDown } from "lucide-react"
+import { Asterisk, MoreHorizontal, Menu, ChevronDown, FilterIcon } from "lucide-react"
 import { useState } from "react"
 import GhostIconButton from "./GhostIconButton"
 import { ThemeToggle } from "@/components/theme/theme-toggle"
+import { Button } from "../ui/button"
+import FilterDialog from "./FilterDialog"
 
-export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen }) {
+export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen, onFilterChange, currentFilters = [] }) {
   const [selectedBot, setSelectedBot] = useState("GPT-5")
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
+  const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
 
   const chatbots = [
     { name: "Gemini", icon: "" },
@@ -62,10 +65,22 @@ export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen
 
       <div className="ml-auto flex items-center gap-2">
         <ThemeToggle />
-        <GhostIconButton label="More">
-          <MoreHorizontal className="h-4 w-4" />
-        </GhostIconButton>
+        <Button onClick={() => setIsFilterDialogOpen(true)} variant="outline">
+          Filter <FilterIcon className="h-4 w-4 ml-1" />
+          {currentFilters.length > 0 && (
+            <span className="ml-2 inline-flex items-center justify-center w-5 h-5 text-xs font-semibold text-white bg-blue-600 rounded-full">
+              {currentFilters.length}
+            </span>
+          )}
+        </Button>
       </div>
+      
+      <FilterDialog
+        open={isFilterDialogOpen}
+        onOpenChange={setIsFilterDialogOpen}
+        onApplyFilters={onFilterChange}
+        currentFilters={currentFilters}
+      />
     </div>
   )
 }

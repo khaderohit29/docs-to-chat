@@ -323,7 +323,9 @@ export function useFilterOptions() {
       research_methodologies: data.options.methodology?.map(opt => opt.value) || [],
       consumer_segments: data.options.consumer_segment?.map(opt => opt.value) || [],
       miscellaneous_tags: data.options.misc_tag?.map(opt => opt.value) || [],
-      study_regions: data.options.study_regions || []
+      study_regions: data.options.study_regions?.map((region: any) => 
+        typeof region === 'string' ? region : region.value
+      ) || []
     } : {
       client_categories: [],
       study_types: [],
@@ -357,6 +359,27 @@ export function useSearchWithFilters() {
     error: searchMutation.error,
     data: searchMutation.data,
   }
+}
+
+/**
+ * Hook to fetch all documents (for filtering)
+ */
+export function useGetAllDocuments() {
+  return useQuery<{ success: boolean; documents: any[]; total: number }, Error>({
+    queryKey: ['all-documents'] as const,
+    queryFn: async () => {
+      const response = await fetch(getApiUrl('allDocuments'))
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => response.statusText)
+        throw new Error(`Failed to fetch documents: ${errorText}`)
+      }
+
+      return response.json()
+    },
+    staleTime: 2 * 60 * 1000, // 2 minutes
+    gcTime: 5 * 60 * 1000, // 5 minutes
+  })
 }
 
 
