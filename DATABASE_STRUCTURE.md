@@ -245,3 +245,7 @@ WHERE 'FMCG' = ANY(client_categories)
 5. **Audit Trail:** Automatic timestamp tracking for all records
 6. **Unique Chunks:** Prevents duplicate chunk indices per document
 
+
+
+
+

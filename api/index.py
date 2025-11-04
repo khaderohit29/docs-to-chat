@@ -492,11 +492,13 @@ async def search_documents(
         embedding_service = EmbeddingService()
         router_engine = RouterQueryEngine(embedding_service, db)
         
-        # Execute query with timeout (now fully async)
+        # Execute query with timeout
         result = await asyncio.wait_for(
             router_engine.query(request.query, filters),
             timeout=30.0,  # 30 second timeout
         )
+        
+        print("results", result)
         
         # Format response based on query type
         if result.get("query_type") == "sql":

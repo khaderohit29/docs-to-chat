@@ -354,6 +354,8 @@ def extract_metadata_with_gemini(
 def replace_jargons_with_regex(content: str, jargons: List[JargonReplacement]) -> Tuple[str, List[Dict[str, Any]]]:
     """
     Replace company-specific jargons using exact regex-based string replacement.
+    Handles all case combinations (uppercase, lowercase, mixed case) and matches
+    the jargon regardless of how it appears in the text.
     
     Args:
         content: The text content to process
@@ -372,10 +374,14 @@ def replace_jargons_with_regex(content: str, jargons: List[JargonReplacement]) -
                 original_jargon = jargon.jargon.strip()
                 replacement = jargon.replacement.strip()
                 
-                # Count occurrences before replacement
-                count_before = processed_content.count(original_jargon)
+                # Count occurrences before replacement (case-insensitive)
+                # Create a case-insensitive pattern for counting
+                count_pattern = re.compile(re.escape(original_jargon), re.IGNORECASE)
+                count_before = len(count_pattern.findall(processed_content))
                 
                 # Case-insensitive replacement using regex
+                # This will match the jargon regardless of case combinations:
+                # - "ABC", "abc", "Abc", "aBc", "ABc", "AbC", etc.
                 pattern = re.compile(re.escape(original_jargon), re.IGNORECASE)
                 processed_content = pattern.sub(replacement, processed_content)
                 

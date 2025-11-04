@@ -42,6 +42,7 @@ class DocumentRepository:
             anonymized_title=document_data.anonymized_title,
             year_of_study=document_data.year_of_study,
             study_region=document_data.study_region,
+            company_name=document_data.company_name,
             status=document_data.status,
             client_categories=document_data.client_categories,
             study_types=document_data.study_types,
