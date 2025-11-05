@@ -2,12 +2,33 @@ import React from "react";
 import { Star, FileText } from "lucide-react";
 import { cls, timeAgo } from "./utils";
 
-export default function ConversationRow({ data, active, onSelect, onTogglePin, showMeta }) {
+interface Conversation {
+  id: string;
+  title: string;
+  updatedAt: string;
+  preview: string;
+  pinned: boolean;
+  messages?: Array<{
+    role: string;
+    searchResults?: unknown[];
+  }>;
+  messageCount?: number;
+}
+
+interface ConversationRowProps {
+  data: Conversation;
+  active: boolean;
+  onSelect: () => void;
+  onTogglePin: () => void;
+  showMeta?: boolean;
+}
+
+export default function ConversationRow({ data, active, onSelect, onTogglePin, showMeta }: ConversationRowProps) {
   const count = Array.isArray(data.messages) ? data.messages.length : data.messageCount;
   
   // Check if conversation has search results
   const hasSearchResults = Array.isArray(data.messages) && 
-    data.messages.some(m => m.role === 'assistant' && m.searchResults && m.searchResults.length > 0);
+    data.messages.some(m => m.role === 'assistant' && m.searchResults && Array.isArray(m.searchResults) && m.searchResults.length > 0);
   
   return (
     <div className="group relative">
@@ -25,7 +46,7 @@ export default function ConversationRow({ data, active, onSelect, onTogglePin, s
           <div className="flex items-center gap-2">
             <span className="truncate text-sm font-medium tracking-tight">{data.title}</span>
             {hasSearchResults && (
-              <FileText className="h-3 w-3 shrink-0 text-blue-500 dark:text-blue-400" title="Has document sources" />
+              <FileText className="h-3 w-3 shrink-0 text-blue-500 dark:text-blue-400" />
             )}
             <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">
               {timeAgo(data.updatedAt)}
@@ -37,8 +58,11 @@ export default function ConversationRow({ data, active, onSelect, onTogglePin, s
             </div>
           )}
         </div>
-        <div
-
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onTogglePin();
+          }}
           title={data.pinned ? "Unpin" : "Pin"}
           className="rounded-md p-1 text-zinc-500 opacity-0 transition group-hover:opacity-100 hover:bg-zinc-200/50 dark:text-zinc-300 dark:hover:bg-zinc-700/60"
           aria-label={data.pinned ? "Unpin conversation" : "Pin conversation"}
@@ -48,7 +72,7 @@ export default function ConversationRow({ data, active, onSelect, onTogglePin, s
           ) : (
             <Star className="h-4 w-4" />
           )}
-        </div>
+        </button>
       </button>
 
       <div className="pointer-events-none absolute left-[calc(100%+6px)] top-1 hidden w-64 rounded-xl border border-zinc-200 bg-white p-3 text-xs text-zinc-700 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 md:group-hover:block">
@@ -57,3 +81,4 @@ export default function ConversationRow({ data, active, onSelect, onTogglePin, s
     </div>
   );
 }
+

@@ -3,7 +3,7 @@
 import { useState, forwardRef, useImperativeHandle, useRef } from "react"
 import { Pencil, RefreshCw, Check, X, Square, Filter, FileText } from "lucide-react"
 import Message from "./Message"
-import Composer from "./Composer"
+import Composer, { ComposerHandle } from "./Composer"
 import { cls, timeAgo } from "./utils"
 import { useSearchDocuments, useGetAllDocuments } from "@/lib/hooks/api"
 import { Streamdown } from "streamdown"
@@ -15,8 +15,58 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
+import { DocumentSearchResult } from "@/lib/types/api"
 
-function ThinkingMessage({ onPause }) {
+interface Message {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+  editedAt?: string;
+  searchResults?: DocumentSearchResult[];
+}
+
+interface Conversation {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messageCount?: number;
+  messages?: Message[];
+}
+
+interface DocumentDetails {
+  id: string;
+  fileName: string;
+  title: string | null;
+  year: string | null;
+  region: string | null;
+  clientCategories: string[];
+  studyTypes: string[];
+  researchMethodologies: string[];
+  consumerSegments: string[];
+  miscTags: string[];
+}
+
+interface ChatPaneProps {
+  conversation: Conversation | null;
+  onSend?: (content: string | null, aiResponse?: string | null, searchResults?: DocumentSearchResult[]) => Promise<void>;
+  onEditMessage?: (messageId: string, newContent: string) => void;
+  onResendMessage?: (messageId: string) => void;
+  isThinking?: boolean;
+  onPauseThinking?: () => void;
+  setIsThinking?: (thinking: boolean) => void;
+  setThinkingConvId?: (id: string | null) => void;
+  conversationId?: string | null;
+  documentFilters?: string[];
+  onDocumentFiltersChange?: (filters: string[]) => void;
+  onClearFilters?: () => void;
+}
+
+export interface ChatPaneHandle {
+  insertTemplate: (templateContent: string) => void;
+}
+
+function ThinkingMessage({ onPause }: { onPause?: () => void }) {
   return (
     <Message role="assistant">
       <div className="flex items-center gap-3 min-w-[200px]">
@@ -38,7 +88,7 @@ function ThinkingMessage({ onPause }) {
   )
 }
 
-const ChatPane = forwardRef(function ChatPane(
+const ChatPane = forwardRef<ChatPaneHandle, ChatPaneProps>(function ChatPane(
   { 
     conversation, 
     onSend, 
@@ -50,23 +100,24 @@ const ChatPane = forwardRef(function ChatPane(
     setThinkingConvId, 
     conversationId,
     documentFilters = [],
+    onDocumentFiltersChange,
     onClearFilters
   },
   ref,
 ) {
-  const [editingId, setEditingId] = useState(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
-  const [metadataFilters, setMetadataFilters] = useState({})
+  const [metadataFilters, setMetadataFilters] = useState<Record<string, string | string[]>>({})
   const [sqlMode, setSqlMode] = useState(false)
-  const composerRef = useRef(null)
+  const composerRef = useRef<ComposerHandle>(null)
   
   const searchDocuments = useSearchDocuments()
   const { data: documentsData } = useGetAllDocuments()
   
   // Get document details for display
-  const getDocumentDetails = (docId) => {
-    const doc = documentsData?.documents?.find(d => d.id === docId)
+  const getDocumentDetails = (docId: string): DocumentDetails | null => {
+    const doc = documentsData?.documents?.find((d: { id: string }) => d.id === docId)
     if (!doc) return null
     return {
       id: doc.id,
@@ -85,7 +136,7 @@ const ChatPane = forwardRef(function ChatPane(
   useImperativeHandle(
     ref,
     () => ({
-      insertTemplate: (templateContent) => {
+      insertTemplate: (templateContent: string) => {
         composerRef.current?.insertTemplate(templateContent)
       },
     }),
@@ -97,7 +148,7 @@ const ChatPane = forwardRef(function ChatPane(
   const messages = Array.isArray(conversation.messages) ? conversation.messages : []
   const count = messages.length || conversation.messageCount || 0
 
-  function startEdit(m) {
+  function startEdit(m: Message) {
     setEditingId(m.id)
     setDraft(m.content)
   }
@@ -152,17 +203,24 @@ const ChatPane = forwardRef(function ChatPane(
                           Filtering by {documentFilters.length} document{documentFilters.length !== 1 ? 's' : ''}
                         </span>
                         {onClearFilters && (
-                          <Button
+                          <div
                             onClick={(e) => {
                               e.stopPropagation()
                               onClearFilters()
                             }}
-                            variant="ghost"
-                            size="sm"
-                            className="ml-auto h-6 px-2 text-xs"
+                            className="ml-auto h-6 px-2 text-xs rounded-md hover:bg-accent text-foreground transition-colors cursor-pointer flex items-center"
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.stopPropagation()
+                                e.preventDefault()
+                                onClearFilters()
+                              }
+                            }}
                           >
                             Clear filters
-                          </Button>
+                          </div>
                         )}
                       </div>
                     </AccordionTrigger>
@@ -292,6 +350,7 @@ const ChatPane = forwardRef(function ChatPane(
       <Composer
         ref={composerRef}
         documentFilters={documentFilters}
+        onDocumentFiltersChange={onDocumentFiltersChange}
         onSend={async (text) => {
           if (!text.trim()) return
           setBusy(true)
@@ -299,16 +358,17 @@ const ChatPane = forwardRef(function ChatPane(
           // OPTIMISTIC UI: Add user message immediately
           await onSend?.(text, null, [])
           
-          setIsThinking(true)
-          setThinkingConvId(conversationId)
+          setIsThinking?.(true)
+          setThinkingConvId?.(conversationId || null)
           
           try {
             // Search documents and get AI response with metadata filters and document filters
             const result = await searchDocuments.mutateAsync({
               query: text,
               limit: 10,
-              filters: { ...metadataFilters, force_sql_mode: sqlMode },
-              document_ids: documentFilters.length > 0 ? documentFilters : undefined
+              ...metadataFilters,
+              document_ids: documentFilters.length > 0 ? documentFilters : undefined,
+              force_sql_mode: sqlMode
             })
             
             // Add AI response after receiving it
@@ -322,8 +382,8 @@ const ChatPane = forwardRef(function ChatPane(
             await onSend?.(null, "Sorry, I encountered an error while searching. Please try again.", [])
           } finally {
             setBusy(false)
-            setIsThinking(false)
-            setThinkingConvId(null)
+            setIsThinking?.(false)
+            setThinkingConvId?.(null)
           }
         }}
         busy={busy}
@@ -337,3 +397,4 @@ const ChatPane = forwardRef(function ChatPane(
 })
 
 export default ChatPane
+

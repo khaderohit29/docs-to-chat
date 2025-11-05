@@ -4,36 +4,49 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { Calendar, LayoutGrid, MoreHorizontal } from "lucide-react"
 import Sidebar from "./Sidebar"
 import Header from "./Header"
-import ChatPane from "./ChatPane"
+import ChatPane, { ChatPaneHandle } from "./ChatPane"
 import GhostIconButton from "./GhostIconButton"
-import { INITIAL_CONVERSATIONS, INITIAL_TEMPLATES, INITIAL_FOLDERS } from "./mockData"
+import { INITIAL_CONVERSATIONS, INITIAL_TEMPLATES, INITIAL_FOLDERS, Conversation, Template } from "./mockData"
+import { DocumentSearchResult } from "@/lib/types/api"
 
 export default function AIAssistantUI() {
 
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(() => {
+  const [collapsed, setCollapsed] = useState<{
+    pinned: boolean;
+    recent: boolean;
+    folders: boolean;
+    templates: boolean;
+  }>({ pinned: true, recent: false, folders: true, templates: true })
+  
+  // Load collapsed state from localStorage after mount (client-side only)
+  useEffect(() => {
     try {
       const raw = localStorage.getItem("sidebar-collapsed")
-      return raw ? JSON.parse(raw) : { pinned: true, recent: false, folders: true, templates: true }
-    } catch {
-      return { pinned: true, recent: false, folders: true, templates: true }
-    }
-  })
+      if (raw) {
+        setCollapsed(JSON.parse(raw))
+      }
+    } catch { }
+  }, [])
+  
   useEffect(() => {
     try {
       localStorage.setItem("sidebar-collapsed", JSON.stringify(collapsed))
     } catch { }
   }, [collapsed])
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+
+  // Load sidebarCollapsed state from localStorage after mount (client-side only)
+  useEffect(() => {
     try {
       const saved = localStorage.getItem("sidebar-collapsed-state")
-      return saved ? JSON.parse(saved) : false
-    } catch {
-      return false
-    }
-  })
+      if (saved) {
+        setSidebarCollapsed(JSON.parse(saved))
+      }
+    } catch { }
+  }, [])
 
   useEffect(() => {
     try {
@@ -41,22 +54,22 @@ export default function AIAssistantUI() {
     } catch { }
   }, [sidebarCollapsed])
 
-  const [conversations, setConversations] = useState(INITIAL_CONVERSATIONS)
-  const [selectedId, setSelectedId] = useState(null)
-  const [templates, setTemplates] = useState(INITIAL_TEMPLATES)
+  const [conversations, setConversations] = useState<Conversation[]>(INITIAL_CONVERSATIONS)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [templates, setTemplates] = useState<Template[]>(INITIAL_TEMPLATES)
   const [folders, setFolders] = useState(INITIAL_FOLDERS)
 
   const [query, setQuery] = useState("")
-  const searchRef = useRef(null)
+  const searchRef = useRef<HTMLInputElement>(null)
 
   const [isThinking, setIsThinking] = useState(false)
-  const [thinkingConvId, setThinkingConvId] = useState(null)
+  const [thinkingConvId, setThinkingConvId] = useState<string | null>(null)
   
   // Document filters state
-  const [documentFilters, setDocumentFilters] = useState([])
+  const [documentFilters, setDocumentFilters] = useState<string[]>([])
 
   useEffect(() => {
-    const onKey = (e) => {
+    const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
         e.preventDefault()
         createNewChat()
@@ -95,13 +108,13 @@ export default function AIAssistantUI() {
 
 
 
-  const togglePin = useCallback((id) => {
+  const togglePin = useCallback((id: string) => {
     setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)))
   }, [])
 
   const createNewChat = useCallback(() => {
     const id = Math.random().toString(36).slice(2)
-    const item = {
+    const item: Conversation = {
       id,
       title: "New Chat",
       updatedAt: new Date().toISOString(),
@@ -118,11 +131,16 @@ export default function AIAssistantUI() {
 
 
 
-  const sendMessage = useCallback((convId, content, aiResponse, searchResults) => {
+  const sendMessage = useCallback((convId: string, content: string | null, aiResponse: string | null, searchResults?: DocumentSearchResult[]) => {
     const now = new Date().toISOString()
 
     if (content && content.trim()) {
-      const userMsg = { id: Math.random().toString(36).slice(2), role: "user", content, createdAt: now }
+      const userMsg = { 
+        id: Math.random().toString(36).slice(2), 
+        role: "user" as const, 
+        content, 
+        createdAt: now 
+      }
 
       setConversations((prev) =>
         prev.map((c) => {
@@ -141,7 +159,7 @@ export default function AIAssistantUI() {
     if (aiResponse) {
       const asstMsg = {
         id: Math.random().toString(36).slice(2),
-        role: "assistant",
+        role: "assistant" as const,
         content: aiResponse,
         createdAt: new Date().toISOString(),
         searchResults: searchResults || [],
@@ -163,7 +181,7 @@ export default function AIAssistantUI() {
     }
   }, [])
 
-  const editMessage = useCallback((convId, messageId, newContent) => {
+  const editMessage = useCallback((convId: string, messageId: string, newContent: string) => {
     const now = new Date().toISOString()
     setConversations((prev) =>
       prev.map((c) => {
@@ -180,14 +198,14 @@ export default function AIAssistantUI() {
     )
   }, [])
 
-  const resendMessage = useCallback((convId, messageId) => {
+  const resendMessage = useCallback((convId: string, messageId: string) => {
     setConversations((prev) => {
       const conv = prev.find((c) => c.id === convId)
       const msg = conv?.messages?.find((m) => m.id === messageId)
       if (!msg) return prev
 
       // Re-send the message by triggering a new send
-      sendMessage(convId, msg.content)
+      sendMessage(convId, msg.content, null)
       return prev
     })
   }, [sendMessage])
@@ -197,13 +215,13 @@ export default function AIAssistantUI() {
     setThinkingConvId(null)
   }, [])
 
-  const handleUseTemplate = useCallback((template) => {
+  const handleUseTemplate = useCallback((template: Template) => {
     if (composerRef.current) {
       composerRef.current.insertTemplate(template.content)
     }
   }, [])
 
-  const composerRef = useRef(null)
+  const composerRef = useRef<ChatPaneHandle>(null)
 
   const selected = useMemo(() =>
     conversations.find((c) => c.id === selectedId) || null,
@@ -266,7 +284,11 @@ export default function AIAssistantUI() {
           <ChatPane
             ref={composerRef}
             conversation={selected}
-            onSend={(content, aiResponse, searchResults) => selected && sendMessage(selected.id, content, aiResponse, searchResults)}
+            onSend={async (content, aiResponse, searchResults) => {
+              if (selected) {
+                await Promise.resolve(sendMessage(selected.id, content || null, aiResponse || null, searchResults))
+              }
+            }}
             onEditMessage={(messageId, newContent) => selected && editMessage(selected.id, messageId, newContent)}
             onResendMessage={(messageId) => selected && resendMessage(selected.id, messageId)}
             isThinking={isThinking && thinkingConvId === selected?.id}
@@ -275,6 +297,7 @@ export default function AIAssistantUI() {
             setThinkingConvId={setThinkingConvId}
             conversationId={selected?.id}
             documentFilters={documentFilters}
+            onDocumentFiltersChange={setDocumentFilters}
             onClearFilters={() => setDocumentFilters([])}
           />
         </main>
@@ -282,3 +305,4 @@ export default function AIAssistantUI() {
     </div>
   )
 }
+

@@ -3,7 +3,11 @@ import { useState } from "react"
 import { User, HelpCircle, LogOut } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 
-export default function SettingsPopover({ children }) {
+interface SettingsPopoverProps {
+  children: React.ReactNode;
+}
+
+export default function SettingsPopover({ children }: SettingsPopoverProps) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -40,3 +44,4 @@ export default function SettingsPopover({ children }) {
     </Popover>
   )
 }
+

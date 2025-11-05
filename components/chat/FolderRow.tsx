@@ -5,6 +5,30 @@ import { FolderIcon, ChevronRight, ChevronDown, MoreHorizontal } from "lucide-re
 import ConversationRow from "./ConversationRow"
 import { motion, AnimatePresence } from "framer-motion"
 
+interface Conversation {
+  id: string;
+  title: string;
+  updatedAt: string;
+  preview: string;
+  pinned: boolean;
+  messages?: Array<{
+    role: string;
+    searchResults?: unknown[];
+  }>;
+  messageCount?: number;
+}
+
+interface FolderRowProps {
+  name: string;
+  count: number;
+  conversations?: Conversation[];
+  selectedId?: string | null;
+  onSelect: (id: string) => void;
+  togglePin: (id: string) => void;
+  onDeleteFolder?: (name: string) => void;
+  onRenameFolder?: (oldName: string, newName: string) => void;
+}
+
 export default function FolderRow({
   name,
   count,
@@ -14,14 +38,14 @@ export default function FolderRow({
   togglePin,
   onDeleteFolder,
   onRenameFolder,
-}) {
+}: FolderRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
-  const menuRef = useRef(null)
+  const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setShowMenu(false)
       }
     }
@@ -145,3 +169,4 @@ export default function FolderRow({
     </div>
   )
 }
+

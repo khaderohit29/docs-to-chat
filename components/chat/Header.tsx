@@ -1,7 +1,6 @@
 "use client"
 import { Asterisk, MoreHorizontal, Menu, ChevronDown, FilterIcon, Filter, FileText, X } from "lucide-react"
 import { useState } from "react"
-import GhostIconButton from "./GhostIconButton"
 import { ThemeToggle } from "@/components/theme/theme-toggle"
 import { Button } from "../ui/button"
 import FilterDialog from "./FilterDialog"
@@ -14,8 +13,37 @@ import {
 } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
 
-export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen, onFilterChange, currentFilters = [], onClearFilters }) {
-  const [selectedBot, setSelectedBot] = useState("GPT-5")
+interface DocumentDetails {
+  id: string;
+  fileName: string;
+  title: string | null;
+  year: string | null;
+  region: string | null;
+  clientCategories: string[];
+  studyTypes: string[];
+  researchMethodologies: string[];
+  consumerSegments: string[];
+  miscTags: string[];
+}
+
+interface HeaderProps {
+  createNewChat: () => void;
+  sidebarCollapsed: boolean;
+  setSidebarOpen: (open: boolean) => void;
+  onFilterChange: (filters: string[]) => void;
+  currentFilters?: string[];
+  onClearFilters?: () => void;
+}
+
+export default function Header({ 
+  createNewChat, 
+  sidebarCollapsed, 
+  setSidebarOpen, 
+  onFilterChange, 
+  currentFilters = [], 
+  onClearFilters 
+}: HeaderProps) {
+
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false)
@@ -23,8 +51,8 @@ export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen
   const { data: documentsData } = useGetAllDocuments()
   
   // Get document details for display
-  const getDocumentDetails = (docId) => {
-    const doc = documentsData?.documents?.find(d => d.id === docId)
+  const getDocumentDetails = (docId: string): DocumentDetails | null => {
+    const doc = documentsData?.documents?.find((d: { id: string }) => d.id === docId)
     if (!doc) return null
     return {
       id: doc.id,
@@ -40,15 +68,9 @@ export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen
     }
   }
 
-  const chatbots = [
-    { name: "Gemini", icon: "" },
-    { name: "Claude Sonnet 4", icon: "" },
-    { name: "GPT-5", icon: "" },
-    { name: "Assistant", icon: <Asterisk className="h-4 w-4" /> },
-  ]
 
   return (
-    <div className="sticky top-0 z-30 flex items-center gap-2 px-4 py-3 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b">
+    <div className="sticky top-0 z-30 flex items-center gap-2 px-4 py-3 ">
       {sidebarCollapsed && (
         <button
           onClick={() => setSidebarOpen(true)}
@@ -59,39 +81,7 @@ export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen
         </button>
       )}
 
-      <div className="hidden md:flex relative">
-        <button
-          onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-          className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-2 text-sm tracking-tight hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800"
-        >
-          {typeof chatbots.find((bot) => bot.name === selectedBot)?.icon === "string" ? (
-            <span className="text-sm">{chatbots.find((bot) => bot.name === selectedBot)?.icon}</span>
-          ) : (
-            chatbots.find((bot) => bot.name === selectedBot)?.icon
-          )}
-          {selectedBot}
-          <ChevronDown className="h-4 w-4" />
-        </button>
-
-        {isDropdownOpen && (
-          <div className="absolute top-full left-0 mt-1 w-48 rounded-lg border border-zinc-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-950 z-50">
-            {chatbots.map((bot) => (
-              <button
-                key={bot.name}
-                onClick={() => {
-                  setSelectedBot(bot.name)
-                  setIsDropdownOpen(false)
-                }}
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 first:rounded-t-lg last:rounded-b-lg"
-              >
-                {typeof bot.icon === "string" ? <span className="text-sm">{bot.icon}</span> : bot.icon}
-                {bot.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
+  
       <div className="ml-auto flex items-center gap-2">
         <ThemeToggle />
         {currentFilters && currentFilters.length > 0 ? (
@@ -224,3 +214,4 @@ export default function Header({ createNewChat, sidebarCollapsed, setSidebarOpen
     </div>
   )
 }
+

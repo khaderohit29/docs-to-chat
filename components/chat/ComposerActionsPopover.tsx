@@ -3,7 +3,11 @@ import { useState } from "react"
 import { Paperclip, Bot, Search, Globe } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 
-export default function ComposerActionsPopover({ children }) {
+interface ComposerActionsPopoverProps {
+  children: React.ReactNode;
+}
+
+export default function ComposerActionsPopover({ children }: ComposerActionsPopoverProps) {
   const [open, setOpen] = useState(false)
 
   const actions = [
@@ -30,7 +34,7 @@ export default function ComposerActionsPopover({ children }) {
     },
   ]
 
-  const handleAction = (action) => {
+  const handleAction = (action: () => void) => {
     action()
     setOpen(false)
   }
@@ -65,3 +69,4 @@ export default function ComposerActionsPopover({ children }) {
     </Popover>
   )
 }
+

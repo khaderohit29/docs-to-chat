@@ -498,7 +498,7 @@ async def search_documents(
             timeout=30.0,  # 30 second timeout
         )
         
-        print("results", result)
+
         
         # Format response based on query type
         if result.get("query_type") == "sql":

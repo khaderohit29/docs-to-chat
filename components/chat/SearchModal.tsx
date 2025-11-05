@@ -3,7 +3,24 @@ import { motion, AnimatePresence } from "framer-motion"
 import { X, SearchIcon, Plus, Clock } from "lucide-react"
 import { useState, useEffect, useMemo } from "react"
 
-function getTimeGroup(dateString) {
+interface Conversation {
+  id: string;
+  title: string;
+  updatedAt: string;
+  preview: string;
+}
+
+interface SearchModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  conversations: Conversation[];
+  selectedId?: string | null;
+  onSelect: (id: string) => void;
+  togglePin: (id: string) => void;
+  createNewChat: () => void;
+}
+
+function getTimeGroup(dateString: string): "Today" | "Yesterday" | "Previous 7 Days" | "Older" {
   const date = new Date(dateString)
   const now = new Date()
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -24,7 +41,7 @@ export default function SearchModal({
   onSelect,
   togglePin,
   createNewChat,
-}) {
+}: SearchModalProps) {
   const [query, setQuery] = useState("")
 
   const filteredConversations = useMemo(() => {
@@ -34,7 +51,7 @@ export default function SearchModal({
   }, [conversations, query])
 
   const groupedConversations = useMemo(() => {
-    const groups = {
+    const groups: Record<string, Conversation[]> = {
       Today: [],
       Yesterday: [],
       "Previous 7 Days": [],
@@ -42,7 +59,7 @@ export default function SearchModal({
     }
 
     filteredConversations
-      .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
       .forEach((conv) => {
         const group = getTimeGroup(conv.updatedAt)
         groups[group].push(conv)
@@ -61,13 +78,13 @@ export default function SearchModal({
     handleClose()
   }
 
-  const handleSelectConversation = (id) => {
+  const handleSelectConversation = (id: string) => {
     onSelect(id)
     handleClose()
   }
 
   useEffect(() => {
-    const handleEscape = (e) => {
+    const handleEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") handleClose()
     }
 
@@ -174,3 +191,4 @@ export default function SearchModal({
     </AnimatePresence>
   )
 }
+

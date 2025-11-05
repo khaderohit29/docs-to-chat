@@ -20,6 +20,40 @@ import SearchModal from "./SearchModal"
 import SettingsPopover from "./SettingsPopover"
 import { cls } from "./utils"
 import { useState } from "react"
+import { Conversation, Template } from "./mockData"
+
+interface SidebarProps {
+  open: boolean;
+  onClose: () => void;
+  collapsed: {
+    pinned: boolean;
+    recent: boolean;
+    folders: boolean;
+    templates: boolean;
+  };
+  setCollapsed: (collapsed: {
+    pinned: boolean;
+    recent: boolean;
+    folders: boolean;
+    templates: boolean;
+  }) => void;
+  conversations: Conversation[];
+  pinned: Conversation[];
+  recent: Conversation[];
+  selectedId?: string | null;
+  onSelect: (id: string) => void;
+  togglePin: (id: string) => void;
+  query: string;
+  setQuery: (query: string) => void;
+  searchRef: React.RefObject<HTMLInputElement | null>;
+  createFolder?: (name: string) => void;
+  createNewChat: () => void;
+  templates?: Template[];
+  setTemplates?: (templates: Template[]) => void;
+  onUseTemplate?: (template: Template) => void;
+  sidebarCollapsed?: boolean;
+  setSidebarCollapsed?: (collapsed: boolean) => void;
+}
 
 export default function Sidebar({
   open,
@@ -29,7 +63,6 @@ export default function Sidebar({
   conversations,
   pinned,
   recent,
-
   selectedId,
   onSelect,
   togglePin,
@@ -43,34 +76,34 @@ export default function Sidebar({
   onUseTemplate = () => {},
   sidebarCollapsed = false,
   setSidebarCollapsed = () => {},
-}) {
+}: SidebarProps) {
   const [showCreateTemplateModal, setShowCreateTemplateModal] = useState(false)
-  const [editingTemplate, setEditingTemplate] = useState(null)
+  const [editingTemplate, setEditingTemplate] = useState<Template | null>(null)
   const [showSearchModal, setShowSearchModal] = useState(false)
 
-  const getConversationsByFolder = (folderName) => {
+  const getConversationsByFolder = (folderName: string) => {
     return conversations.filter((conv) => conv.folder === folderName)
   }
 
-  const handleCreateFolder = (folderName) => {
-    createFolder(folderName)
+  const handleCreateFolder = (folderName: string) => {
+    createFolder?.(folderName)
   }
 
-  const handleDeleteFolder = (folderName) => {
+  const handleDeleteFolder = (folderName: string) => {
     const updatedConversations = conversations.map((conv) =>
       conv.folder === folderName ? { ...conv, folder: null } : conv,
     )
     console.log("Delete folder:", folderName, "Updated conversations:", updatedConversations)
   }
 
-  const handleRenameFolder = (oldName, newName) => {
+  const handleRenameFolder = (oldName: string, newName: string) => {
     const updatedConversations = conversations.map((conv) =>
       conv.folder === oldName ? { ...conv, folder: newName } : conv,
     )
     console.log("Rename folder:", oldName, "to", newName, "Updated conversations:", updatedConversations)
   }
 
-  const handleCreateTemplate = (templateData) => {
+  const handleCreateTemplate = (templateData: Template) => {
     if (editingTemplate) {
       const updatedTemplates = templates.map((t) =>
         t.id === editingTemplate.id ? { ...templateData, id: editingTemplate.id } : t,
@@ -78,7 +111,7 @@ export default function Sidebar({
       setTemplates(updatedTemplates)
       setEditingTemplate(null)
     } else {
-      const newTemplate = {
+      const newTemplate: Template = {
         ...templateData,
         id: Date.now().toString(),
       }
@@ -87,24 +120,24 @@ export default function Sidebar({
     setShowCreateTemplateModal(false)
   }
 
-  const handleEditTemplate = (template) => {
+  const handleEditTemplate = (template: Template) => {
     setEditingTemplate(template)
     setShowCreateTemplateModal(true)
   }
 
-  const handleRenameTemplate = (templateId, newName) => {
+  const handleRenameTemplate = (templateId: string, newName: string) => {
     const updatedTemplates = templates.map((t) =>
       t.id === templateId ? { ...t, name: newName, updatedAt: new Date().toISOString() } : t,
     )
     setTemplates(updatedTemplates)
   }
 
-  const handleDeleteTemplate = (templateId) => {
+  const handleDeleteTemplate = (templateId: string) => {
     const updatedTemplates = templates.filter((t) => t.id !== templateId)
     setTemplates(updatedTemplates)
   }
 
-  const handleUseTemplate = (template) => {
+  const handleUseTemplate = (template: Template) => {
     onUseTemplate(template)
   }
 
@@ -182,18 +215,17 @@ export default function Sidebar({
       </AnimatePresence>
 
       <AnimatePresence>
-        {(open || typeof window !== "undefined") && (
-          <motion.aside
-            key="sidebar"
-            initial={{ x: -340 }}
-            animate={{ x: open ? 0 : 0 }}
-            exit={{ x: -340 }}
-            transition={{ type: "spring", stiffness: 260, damping: 28 }}
-            className={cls(
-              "z-50 flex h-full w-80 shrink-0 flex-col border-r border-zinc-200/60 bg-white dark:border-zinc-800 dark:bg-zinc-900",
-              "fixed inset-y-0 left-0 md:static md:translate-x-0",
-            )}
-          >
+        <motion.aside
+          key="sidebar"
+          initial={{ x: -340 }}
+          animate={{ x: open ? 0 : 0 }}
+          exit={{ x: -340 }}
+          transition={{ type: "spring", stiffness: 260, damping: 28 }}
+          className={cls(
+            "z-50 flex h-full w-80 shrink-0 flex-col border-r border-zinc-200/60 bg-white dark:border-zinc-800 dark:bg-zinc-900",
+            "fixed inset-y-0 left-0 md:static md:translate-x-0",
+          )}
+        >
             <div className="flex items-center gap-2 border-b border-zinc-200/60 px-3 py-3 dark:border-zinc-800">
               <div className="flex items-center gap-2">
                 <div className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-500 text-white shadow-sm dark:from-zinc-200 dark:to-zinc-300 dark:text-zinc-900">
@@ -256,7 +288,7 @@ export default function Sidebar({
                 icon={<Star className="h-4 w-4" />}
                 title="PINNED CHATS" 
                 collapsed={collapsed.pinned}
-                onToggle={() => setCollapsed((s) => ({ ...s, pinned: !s.pinned }))}
+                onToggle={() => setCollapsed({ ...collapsed, pinned: !collapsed.pinned })}
               >
                 {pinned.length === 0 ? (
                   <div className="select-none rounded-lg border border-dashed border-zinc-200 px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
@@ -279,7 +311,7 @@ export default function Sidebar({
                 icon={<Clock className="h-4 w-4" />}
                 title="RECENT"
                 collapsed={collapsed.recent}
-                onToggle={() => setCollapsed((s) => ({ ...s, recent: !s.recent }))}
+                onToggle={() => setCollapsed({ ...collapsed, recent: !collapsed.recent })}
               >
                 {recent.length === 0 ? (
                   <div className="select-none rounded-lg border border-dashed border-zinc-200 px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
@@ -301,10 +333,10 @@ export default function Sidebar({
 
 
               <SidebarSection
-                icon={<FileText className="h-4 w-4" />} // Replaced StarOff with FileText for better template metaphor
+                icon={<FileText className="h-4 w-4" />}
                 title="TEMPLATES"
                 collapsed={collapsed.templates}
-                onToggle={() => setCollapsed((s) => ({ ...s, templates: !s.templates }))}
+                onToggle={() => setCollapsed({ ...collapsed, templates: !collapsed.templates })}
               >
                 <div className="-mx-1">
                   <button
@@ -336,7 +368,6 @@ export default function Sidebar({
 
 
           </motion.aside>
-        )}
       </AnimatePresence>
 
 
@@ -362,3 +393,4 @@ export default function Sidebar({
     </>
   )
 }
+

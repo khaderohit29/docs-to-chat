@@ -53,6 +53,10 @@ export interface DocumentSearchRequest {
   year_of_study?: string
   study_region?: string
   status?: string
+  // Document ID filter for filtering by specific documents
+  document_ids?: string[]
+  // Force SQL mode for statistics queries
+  force_sql_mode?: boolean
 }
 
 export interface DocumentSearchResponse {

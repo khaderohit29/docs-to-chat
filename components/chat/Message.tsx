@@ -1,7 +1,14 @@
 import { cls } from "./utils"
 import { motion } from "framer-motion"
+import { DocumentSearchResult } from "@/lib/types/api"
 
-export default function Message({ role, children, searchResults }) {
+interface MessageProps {
+  role: "user" | "assistant";
+  children: React.ReactNode;
+  searchResults?: DocumentSearchResult[];
+}
+
+export default function Message({ role, children, searchResults }: MessageProps) {
   const isUser = role === "user"
   
   return (
@@ -92,3 +99,4 @@ export default function Message({ role, children, searchResults }) {
     </motion.div>
   )
 }
+

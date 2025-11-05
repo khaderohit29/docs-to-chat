@@ -25,28 +25,42 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
-  MultiSelect,
-  MultiSelectContent,
-  MultiSelectItem,
-  MultiSelectTrigger,
-  MultiSelectValue,
-} from "@/components/ui/multi-select"
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { useGetAllDocuments, useFilterOptions } from "@/lib/hooks/api"
 
-export default function FilterDialog({ open, onOpenChange, onApplyFilters, currentFilters = [] }) {
-  const [selectedDocuments, setSelectedDocuments] = useState(new Set(currentFilters))
+interface Document {
+  id: string;
+  file_name?: string;
+  anonymized_title?: string;
+  year_of_study?: string;
+  study_region?: string;
+  client_categories?: string[];
+  study_types?: string[];
+  research_methodologies?: string[];
+  consumer_segments?: string[];
+  miscellaneous_tags?: string[];
+  status?: string;
+}
+
+interface FilterDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onApplyFilters: (filters: string[]) => void;
+  currentFilters?: string[];
+}
+
+export default function FilterDialog({ open, onOpenChange, onApplyFilters, currentFilters = [] }: FilterDialogProps) {
+  const [selectedDocuments, setSelectedDocuments] = useState<Set<string>>(new Set(currentFilters))
   const [searchTerm, setSearchTerm] = useState("")
-  const [clientCategoriesFilter, setClientCategoriesFilter] = useState([])
-  const [studyTypesFilter, setStudyTypesFilter] = useState([])
-  const [researchMethodologiesFilter, setResearchMethodologiesFilter] = useState([])
-  const [consumerSegmentsFilter, setConsumerSegmentsFilter] = useState([])
-  const [miscTagsFilter, setMiscTagsFilter] = useState([])
-  const [regionsFilter, setRegionsFilter] = useState([])
+  const [clientCategoriesFilter, setClientCategoriesFilter] = useState<string[]>([])
+  const [studyTypesFilter, setStudyTypesFilter] = useState<string[]>([])
+  const [researchMethodologiesFilter, setResearchMethodologiesFilter] = useState<string[]>([])
+  const [consumerSegmentsFilter, setConsumerSegmentsFilter] = useState<string[]>([])
+  const [miscTagsFilter, setMiscTagsFilter] = useState<string[]>([])
+  const [regionsFilter, setRegionsFilter] = useState<string[]>([])
   const [yearFrom, setYearFrom] = useState("")
   const [yearTo, setYearTo] = useState("")
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false)
@@ -59,7 +73,7 @@ export default function FilterDialog({ open, onOpenChange, onApplyFilters, curre
     setSelectedDocuments(new Set(currentFilters))
   }, [currentFilters])
   
-  const documents = documentsData?.documents || []
+  const documents: Document[] = documentsData?.documents || []
   
   // Filter documents based on search and filters
   const filteredDocuments = useMemo(() => {
@@ -72,27 +86,27 @@ export default function FilterDialog({ open, onOpenChange, onApplyFilters, curre
       // Client categories filter
       const matchesCategories = clientCategoriesFilter.length === 0 || 
         (doc.client_categories && 
-         clientCategoriesFilter.some(cat => doc.client_categories.includes(cat)))
+         clientCategoriesFilter.some(cat => doc.client_categories?.includes(cat)))
       
       // Study types filter
       const matchesStudyTypes = studyTypesFilter.length === 0 ||
         (doc.study_types &&
-         studyTypesFilter.some(type => doc.study_types.includes(type)))
+         studyTypesFilter.some(type => doc.study_types?.includes(type)))
       
       // Research methodologies filter
       const matchesMethodologies = researchMethodologiesFilter.length === 0 ||
         (doc.research_methodologies &&
-         researchMethodologiesFilter.some(meth => doc.research_methodologies.includes(meth)))
+         researchMethodologiesFilter.some(meth => doc.research_methodologies?.includes(meth)))
       
       // Consumer segments filter
       const matchesSegments = consumerSegmentsFilter.length === 0 ||
         (doc.consumer_segments &&
-         consumerSegmentsFilter.some(seg => doc.consumer_segments.includes(seg)))
+         consumerSegmentsFilter.some(seg => doc.consumer_segments?.includes(seg)))
       
       // Miscellaneous tags filter
       const matchesTags = miscTagsFilter.length === 0 ||
         (doc.miscellaneous_tags &&
-         miscTagsFilter.some(tag => doc.miscellaneous_tags.includes(tag)))
+         miscTagsFilter.some(tag => doc.miscellaneous_tags?.includes(tag)))
       
       // Region filter
       const matchesRegions = regionsFilter.length === 0 ||
@@ -135,7 +149,7 @@ export default function FilterDialog({ open, onOpenChange, onApplyFilters, curre
     }
   }
   
-  const handleSelectDocument = (docId) => {
+  const handleSelectDocument = (docId: string) => {
     const newSelected = new Set(selectedDocuments)
     if (newSelected.has(docId)) {
       newSelected.delete(docId)

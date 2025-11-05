@@ -1,15 +1,16 @@
-export const cls = (...c) => c.filter(Boolean).join(" ");
+export const cls = (...c: (string | boolean | undefined)[]): string => 
+  c.filter(Boolean).join(" ");
 
-export function timeAgo(date) {
+export function timeAgo(date: string | Date): string {
   const d = typeof date === "string" ? new Date(date) : date;
   const now = new Date();
-  const sec = Math.max(1, Math.floor((now - d) / 1000));
+  const sec = Math.max(1, Math.floor((now.getTime() - d.getTime()) / 1000));
   const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  const ranges = [
+  const ranges: Array<[number, Intl.RelativeTimeFormatUnit]> = [
     [60, "seconds"], [3600, "minutes"], [86400, "hours"],
     [604800, "days"], [2629800, "weeks"], [31557600, "months"],
   ];
-  let unit = "years";
+  let unit: Intl.RelativeTimeFormatUnit = "years";
   let value = -Math.floor(sec / 31557600);
   for (const [limit, u] of ranges) {
     if (sec < limit) {
@@ -24,7 +25,8 @@ export function timeAgo(date) {
       break;
     }
   }
-  return rtf.format(value, /** @type {Intl.RelativeTimeFormatUnit} */ (unit));
+  return rtf.format(value, unit);
 }
 
-export const makeId = (p) => `${p}${Math.random().toString(36).slice(2, 10)}`;
+export const makeId = (p: string): string => `${p}${Math.random().toString(36).slice(2, 10)}`;
+

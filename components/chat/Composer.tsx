@@ -3,19 +3,46 @@
 import { useRef, useState, forwardRef, useImperativeHandle, useEffect } from "react"
 import { Send, Loader2, Plus, Mic, BarChart3, Filter } from "lucide-react"
 import ComposerActionsPopover from "./ComposerActionsPopover"
-import MetadataFilters, { ActiveFilters } from "./MetadataFilters"
+import FilterDialog from "./FilterDialog"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cls } from "./utils"
 
-const Composer = forwardRef(function Composer({ onSend, busy, extraContent, filters, onFiltersChange, sqlMode, onSqlModeChange, documentFilters = [] }, ref) {
+interface ComposerProps {
+  onSend?: (text: string) => Promise<void>;
+  busy?: boolean;
+  extraContent?: React.ReactNode;
+  filters?: Record<string, string | string[]>;
+  onFiltersChange?: (filters: Record<string, string | string[]>) => void;
+  sqlMode?: boolean;
+  onSqlModeChange?: () => void;
+  documentFilters?: string[];
+  onDocumentFiltersChange?: (filters: string[]) => void;
+}
+
+export interface ComposerHandle {
+  insertTemplate: (templateContent: string) => void;
+  focus: () => void;
+}
+
+const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({ 
+  onSend, 
+  busy, 
+  extraContent, 
+  filters = {}, 
+  onFiltersChange, 
+  sqlMode = false, 
+  onSqlModeChange, 
+  documentFilters = [],
+  onDocumentFiltersChange
+}, ref) {
   const [value, setValue] = useState("")
   const [sending, setSending] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
   const [lineCount, setLineCount] = useState(1)
-  const [showFilters, setShowFilters] = useState(false)
-  const inputRef = useRef(null)
+  const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     if (inputRef.current) {
@@ -45,7 +72,7 @@ const Composer = forwardRef(function Composer({ onSend, busy, extraContent, filt
   useImperativeHandle(
     ref,
     () => ({
-      insertTemplate: (templateContent) => {
+      insertTemplate: (templateContent: string) => {
         setValue((prev) => {
           const newValue = prev ? `${prev}\n\n${templateContent}` : templateContent
           setTimeout(() => {
@@ -131,10 +158,10 @@ const Composer = forwardRef(function Composer({ onSend, busy, extraContent, filt
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  onClick={() => setShowFilters(!showFilters)}
+                  onClick={() => setIsFilterDialogOpen(true)}
                   className={cls(
                     "inline-flex items-center justify-center rounded-full p-2 transition-colors",
-                    showFilters 
+                    documentFilters && documentFilters.length > 0
                       ? "bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100" 
                       : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
                   )}
@@ -187,31 +214,13 @@ const Composer = forwardRef(function Composer({ onSend, busy, extraContent, filt
         </div>
       </div>
 
-      {/* Filters Popover */}
-      {showFilters && (
-        <div className="mx-auto max-w-3xl mt-2">
-          <div className="rounded-lg border bg-white p-3 shadow-sm dark:bg-zinc-900 dark:border-zinc-700">
-            <div className="flex items-center gap-3">
-              <MetadataFilters 
-                filters={filters} 
-                onFiltersChange={onFiltersChange} 
-              />
-              <ActiveFilters 
-                filters={filters}
-                onRemove={(key, value) => {
-                  const newFilters = { ...filters }
-                  if (value === undefined) {
-                    delete newFilters[key]
-                  } else {
-                    newFilters[key] = value
-                  }
-                  onFiltersChange?.(newFilters)
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Filter Dialog */}
+      <FilterDialog
+        open={isFilterDialogOpen}
+        onOpenChange={setIsFilterDialogOpen}
+        onApplyFilters={onDocumentFiltersChange || (() => {})}
+        currentFilters={documentFilters}
+      />
 
       <div className="mx-auto mt-2 max-w-3xl px-1 text-[11px] text-zinc-500 dark:text-zinc-400">
         {documentFilters && documentFilters.length > 0 ? (
@@ -244,3 +253,4 @@ const Composer = forwardRef(function Composer({ onSend, busy, extraContent, filt
 })
 
 export default Composer
+

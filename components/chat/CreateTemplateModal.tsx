@@ -1,18 +1,38 @@
 "use client"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, Lightbulb } from "lucide-react"
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { Template } from "./mockData"
 
-export default function CreateTemplateModal({ isOpen, onClose, onCreateTemplate, editingTemplate = null }) {
+interface CreateTemplateModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onCreateTemplate: (template: Template) => void;
+  editingTemplate?: Template | null;
+}
+
+export default function CreateTemplateModal({ isOpen, onClose, onCreateTemplate, editingTemplate = null }: CreateTemplateModalProps) {
   const [templateName, setTemplateName] = useState(editingTemplate?.name || "")
   const [templateContent, setTemplateContent] = useState(editingTemplate?.content || "")
 
   const isEditing = !!editingTemplate
 
-  const handleSubmit = (e) => {
+  // Update form when editingTemplate changes
+  useEffect(() => {
+    if (editingTemplate) {
+      setTemplateName(editingTemplate.name || "")
+      setTemplateContent(editingTemplate.content || "")
+    } else {
+      setTemplateName("")
+      setTemplateContent("")
+    }
+  }, [editingTemplate])
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (templateName.trim() && templateContent.trim()) {
-      const templateData = {
+      const templateData: Template = {
+        id: isEditing && editingTemplate?.id ? editingTemplate.id : Date.now().toString(),
         name: templateName.trim(),
         content: templateContent.trim(),
         snippet: templateContent.trim().slice(0, 100) + (templateContent.trim().length > 100 ? "..." : ""),
@@ -20,11 +40,7 @@ export default function CreateTemplateModal({ isOpen, onClose, onCreateTemplate,
         updatedAt: new Date().toISOString(),
       }
 
-      if (isEditing) {
-        onCreateTemplate({ ...templateData, id: editingTemplate.id })
-      } else {
-        onCreateTemplate(templateData)
-      }
+      onCreateTemplate(templateData)
 
       handleCancel()
     }
@@ -35,14 +51,6 @@ export default function CreateTemplateModal({ isOpen, onClose, onCreateTemplate,
     setTemplateContent("")
     onClose()
   }
-
-  // Update form when editingTemplate changes
-  useState(() => {
-    if (editingTemplate) {
-      setTemplateName(editingTemplate.name || "")
-      setTemplateContent(editingTemplate.content || "")
-    }
-  }, [editingTemplate])
 
   return (
     <AnimatePresence>
@@ -132,3 +140,4 @@ export default function CreateTemplateModal({ isOpen, onClose, onCreateTemplate,
     </AnimatePresence>
   )
 }
+
