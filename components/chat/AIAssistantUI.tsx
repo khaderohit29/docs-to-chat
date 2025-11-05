@@ -20,7 +20,6 @@ export default function AIAssistantUI() {
     templates: boolean;
   }>({ pinned: true, recent: false, folders: true, templates: true })
   
-  // Load collapsed state from localStorage after mount (client-side only)
   useEffect(() => {
     try {
       const raw = localStorage.getItem("sidebar-collapsed")

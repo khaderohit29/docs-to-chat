@@ -527,7 +527,7 @@ async def search_documents(
                         year_of_study=item.get("year_of_study"),
                         study_region=item.get("study_region"),
                         similarity_score=item.get("similarity", 0.0),
-                        snippet=item.get("enriched_text", "")[:500],
+                        snippet=item.get("enriched_text", ""),
                         created_at=datetime.now().isoformat(),
                         matching_chunks=None,
                     )

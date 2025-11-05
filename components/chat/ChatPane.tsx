@@ -1,13 +1,14 @@
 "use client"
 
 import { useState, forwardRef, useImperativeHandle, useRef } from "react"
-import { Pencil, RefreshCw, Check, X, Square, Filter, FileText } from "lucide-react"
+import { motion } from "framer-motion"
+import { Pencil, RefreshCw, Check, X, Filter, FileText } from "lucide-react"
 import Message from "./Message"
 import Composer, { ComposerHandle } from "./Composer"
 import { cls, timeAgo } from "./utils"
+import { MorphingText } from "./MorphingText"
 import { useSearchDocuments, useGetAllDocuments } from "@/lib/hooks/api"
 import { Streamdown } from "streamdown"
-import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
   Accordion,
@@ -68,23 +69,32 @@ export interface ChatPaneHandle {
 
 function ThinkingMessage({ onPause }: { onPause?: () => void }) {
   return (
-    <Message role="assistant">
-      <div className="flex items-center gap-3 min-w-[200px]">
-        <div className="flex items-center gap-1.5">
-          <div className="h-2 w-2 animate-bounce rounded-full bg-blue-500 dark:bg-blue-400 [animation-delay:-0.3s]"></div>
-          <div className="h-2 w-2 animate-bounce rounded-full bg-blue-500 dark:bg-blue-400 [animation-delay:-0.15s]"></div>
-          <div className="h-2 w-2 animate-bounce rounded-full bg-blue-500 dark:bg-blue-400"></div>
-        </div>
-        <span className="text-sm text-zinc-600 dark:text-zinc-400 font-medium">Thinking...</span>
-        <button
-          onClick={onPause}
-          className="ml-auto inline-flex items-center gap-1 rounded-full border border-zinc-300 px-2.5 py-1 text-xs text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-colors"
-          aria-label="Pause thinking"
-        >
-          <Square className="h-3 w-3" /> Pause
-        </button>
-      </div>
-    </Message>
+    <motion.div 
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
+      className="flex items-center gap-3 justify-start w-full"
+    >
+      <motion.div 
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ duration: 0.2, delay: 0.1 }}
+        className="grid h-7 w-7 place-items-center rounded-full bg-zinc-900 text-[10px] font-bold text-white dark:bg-white dark:text-zinc-900 shrink-0"
+      >
+        AI
+      </motion.div>
+      <motion.div
+        initial={{ scale: 0.95 }}
+        animate={{ scale: 1 }}
+        transition={{ duration: 0.2 }}
+        className="flex-1 min-w-0 flex items-center"
+      >
+        <MorphingText
+          texts={["Thinking...", "Analyzing...", "Processing...", "Gathering information..."]}
+          className="text-sm text-muted-foreground font-medium"
+        />
+      </motion.div>
+    </motion.div>
   )
 }
 
@@ -323,20 +333,7 @@ const ChatPane = forwardRef<ChatPaneHandle, ChatPaneProps>(function ChatPane(
                   </div>
                 ) : (
                   <Message role={m.role} searchResults={m.searchResults}>
-                    <div className="whitespace-pre-wrap"><Streamdown>{m.content}</Streamdown></div>
-                    {m.role === "user" && (
-                      <div className="mt-1 flex gap-2 text-[11px] text-zinc-500">
-                        <button className="inline-flex items-center gap-1 hover:underline" onClick={() => startEdit(m)}>
-                          <Pencil className="h-3.5 w-3.5" /> Edit
-                        </button>
-                        <button
-                          className="inline-flex items-center gap-1 hover:underline"
-                          onClick={() => onResendMessage?.(m.id)}
-                        >
-                          <RefreshCw className="h-3.5 w-3.5" /> Resend
-                        </button>
-                      </div>
-                    )}
+                    <Streamdown parseIncompleteMarkdown={true}>{m.content}</Streamdown>
                   </Message>
                 )}
               </div>
