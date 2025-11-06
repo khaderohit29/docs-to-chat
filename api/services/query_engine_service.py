@@ -365,7 +365,7 @@ class VectorQueryEngine:
                 logger.exception("Vector search error")
                 raise
             
-            limit = filters.get('limit', 10) if filters else 10
+            limit = filters.get('limit', 5) if filters else 5
             if rows:
                 rows = sorted(rows, key=lambda r: float(r[15]))
                 rows = rows[:limit]

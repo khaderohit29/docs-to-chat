@@ -1,13 +1,65 @@
 "use client"
 
 import { useRef, useState, forwardRef, useImperativeHandle, useEffect } from "react"
-import { Send, Loader2, Plus, Mic, BarChart3, Filter } from "lucide-react"
+import { Send, Loader2, Plus, Mic, BarChart3, Filter, MicOff } from "lucide-react"
 import ComposerActionsPopover from "./ComposerActionsPopover"
 import FilterDialog from "./FilterDialog"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cls } from "./utils"
+
+// Type definitions for Web Speech API
+interface SpeechRecognition extends EventTarget {
+  continuous: boolean
+  interimResults: boolean
+  lang: string
+  start(): void
+  stop(): void
+  abort(): void
+  onresult: ((event: SpeechRecognitionEvent) => void) | null
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null
+  onend: (() => void) | null
+}
+
+interface SpeechRecognitionEvent extends Event {
+  resultIndex: number
+  results: SpeechRecognitionResultList
+}
+
+interface SpeechRecognitionErrorEvent extends Event {
+  error: string
+  message: string
+}
+
+interface SpeechRecognitionResultList {
+  length: number
+  item(index: number): SpeechRecognitionResult
+  [index: number]: SpeechRecognitionResult
+}
+
+interface SpeechRecognitionResult {
+  length: number
+  item(index: number): SpeechRecognitionAlternative
+  [index: number]: SpeechRecognitionAlternative
+  isFinal: boolean
+}
+
+interface SpeechRecognitionAlternative {
+  transcript: string
+  confidence: number
+}
+
+declare global {
+  interface Window {
+    SpeechRecognition: {
+      new (): SpeechRecognition
+    }
+    webkitSpeechRecognition: {
+      new (): SpeechRecognition
+    }
+  }
+}
 
 interface ComposerProps {
   onSend?: (text: string) => Promise<void>;
@@ -42,7 +94,71 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
   const [isFocused, setIsFocused] = useState(false)
   const [lineCount, setLineCount] = useState(1)
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
+  const [isRecording, setIsRecording] = useState(false)
+  const [isSpeechSupported, setIsSpeechSupported] = useState(false)
+  const recognitionRef = useRef<SpeechRecognition | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  // Check for speech recognition support
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const SpeechRecognition = 
+        window.SpeechRecognition || 
+        window.webkitSpeechRecognition
+      
+      if (SpeechRecognition) {
+        setIsSpeechSupported(true)
+        const recognition = new SpeechRecognition()
+        recognition.continuous = true
+        recognition.interimResults = true
+        recognition.lang = "en-US"
+
+        recognition.onresult = (event: SpeechRecognitionEvent) => {
+          let interimTranscript = ""
+          let finalTranscript = ""
+
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript
+            if (event.results[i].isFinal) {
+              finalTranscript += transcript + " "
+            } else {
+              interimTranscript += transcript
+            }
+          }
+
+          if (finalTranscript) {
+            setValue((prev) => {
+              const newValue = prev ? `${prev}${finalTranscript}` : finalTranscript.trim()
+              return newValue
+            })
+          } else if (interimTranscript) {
+            // Show interim results in real-time (optional - you can remove this if you prefer)
+            // For now, we'll only add final results
+          }
+        }
+
+        recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+          console.error("Speech recognition error:", event.error)
+          setIsRecording(false)
+          if (event.error === "not-allowed") {
+            alert("Microphone permission denied. Please enable microphone access in your browser settings.")
+          }
+        }
+
+        recognition.onend = () => {
+          setIsRecording(false)
+        }
+
+        recognitionRef.current = recognition
+      }
+    }
+
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop()
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (inputRef.current) {
@@ -92,6 +208,13 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
 
   async function handleSend() {
     if (!value.trim() || sending) return
+    
+    // Stop recording if active
+    if (isRecording && recognitionRef.current) {
+      recognitionRef.current.stop()
+      setIsRecording(false)
+    }
+    
     const messageToSend = value
     setSending(true)
     setValue("") // Clear immediately after capturing the value
@@ -100,6 +223,29 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
       inputRef.current?.focus()
     } finally {
       setSending(false)
+    }
+  }
+
+  function handleMicrophoneToggle() {
+    if (!isSpeechSupported || !recognitionRef.current) {
+      alert("Speech recognition is not supported in your browser. Please use Chrome or Edge.")
+      return
+    }
+
+    if (isRecording) {
+      // Stop recording
+      recognitionRef.current.stop()
+      setIsRecording(false)
+    } else {
+      // Start recording
+      try {
+        recognitionRef.current.start()
+        setIsRecording(true)
+        inputRef.current?.focus()
+      } catch (error) {
+        console.error("Failed to start speech recognition:", error)
+        setIsRecording(false)
+      }
     }
   }
 
@@ -194,17 +340,37 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
               </TooltipContent>
             </Tooltip>
 
-            <button
-              className="inline-flex items-center justify-center rounded-full p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300 transition-colors"
-              title="Voice input"
-            >
-              <Mic className="h-4 w-4" />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={handleMicrophoneToggle}
+                  disabled={!isSpeechSupported}
+                  className={cls(
+                    "inline-flex items-center justify-center rounded-full p-2 transition-colors",
+                    isRecording
+                      ? "bg-red-500 text-white hover:bg-red-600 animate-pulse" 
+                      : isSpeechSupported
+                      ? "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                      : "text-zinc-300 dark:text-zinc-600 cursor-not-allowed opacity-50"
+                  )}
+                  title={isRecording ? "Stop recording" : isSpeechSupported ? "Start voice input" : "Voice input not supported"}
+                >
+                  {isRecording ? (
+                    <MicOff className="h-4 w-4" />
+                  ) : (
+                    <Mic className="h-4 w-4" />
+                  )}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{isRecording ? "Stop recording" : isSpeechSupported ? "Start voice input" : "Voice input not supported"}</p>
+              </TooltipContent>
+            </Tooltip>
             <button
               onClick={handleSend}
               disabled={sending || busy || !value.trim()}
               className={cls(
-                "inline-flex shrink-0 items-center gap-2 rounded-full bg-zinc-900 px-3 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-white dark:text-zinc-900",
+                "inline-flex shrink-0 items-center gap-2 rounded-full bg-zinc-900 p-2 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-white dark:text-zinc-900",
                 (sending || busy || !value.trim()) && "opacity-50 cursor-not-allowed",
               )}
             >

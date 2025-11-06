@@ -56,7 +56,6 @@ export default function AIAssistantUI() {
   const [conversations, setConversations] = useState<Conversation[]>(INITIAL_CONVERSATIONS)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [templates, setTemplates] = useState<Template[]>(INITIAL_TEMPLATES)
-  const [folders, setFolders] = useState(INITIAL_FOLDERS)
 
   const [query, setQuery] = useState("")
   const searchRef = useRef<HTMLInputElement>(null)
