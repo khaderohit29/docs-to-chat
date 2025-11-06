@@ -1,13 +1,6 @@
 import { betterAuth } from 'better-auth';
-import { Pool } from 'pg';
-
-// Create database connection pool
-const pool = process.env.DATABASE_URL
-    ? new Pool({
-          connectionString: process.env.DATABASE_URL,
-          ssl: process.env.DATABASE_URL.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined,
-      })
-    : undefined;
+import { admin } from 'better-auth/plugins';
+import { pool } from '@/lib/db';
 
 export const auth = betterAuth({
     database: pool,
@@ -36,4 +29,7 @@ export const auth = betterAuth({
             }
         })
     },
+    plugins: [
+        admin()
+    ],
 });
