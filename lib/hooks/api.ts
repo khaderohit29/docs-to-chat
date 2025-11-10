@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getApiUrl } from '@/lib/api-config'
+import { authorizedFetch } from '@/lib/authorized-fetch'
+import { handleApiResponse } from '@/lib/utils/api-helpers'
 import type {
   AnonymizeRequest,
   AnonymizeResponse,
@@ -8,7 +10,10 @@ import type {
   DocumentSearchResponse,
   DocumentSubmitRequest,
   DocumentSubmitResponse,
+  ExtractMetadataRequest,
   ExtractMetadataResponse,
+  GenerateDescriptionRequest,
+  GenerateDescriptionResponse,
   HealthResponse,
   MetadataOptionResponse,
   MetadataOptionsResponse,
@@ -24,7 +29,10 @@ export type {
   DocumentSearchResponse,
   DocumentSubmitRequest,
   DocumentSubmitResponse,
+  ExtractMetadataRequest,
   ExtractMetadataResponse,
+  GenerateDescriptionRequest,
+  GenerateDescriptionResponse,
   HealthResponse,
   MetadataOptionResponse,
   MetadataOptionsResponse,
@@ -36,14 +44,6 @@ export type {
   DocumentSearchResult,
   MetadataOption,
 } from '@/lib/types/api'
-
-// ============================================================================
-// FILE UPLOAD TYPES
-// ============================================================================
-
-export interface ExtractMetadataRequest {
-  file: File
-}
 
 // ============================================================================
 // QUERY KEYS
@@ -66,7 +66,7 @@ export const queryKeys = {
 export function useSearchDocuments() {
   return useMutation<DocumentSearchResponse, Error, DocumentSearchRequest>({
     mutationFn: async (request) => {
-      const response = await fetch(getApiUrl('searchDocuments'), {
+      const response = await authorizedFetch(getApiUrl('searchDocuments'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -74,12 +74,7 @@ export function useSearchDocuments() {
         body: JSON.stringify(request),
       })
 
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Search failed: ${errorText}`)
-      }
-
-      return response.json()
+      return handleApiResponse<DocumentSearchResponse>(response, 'Search failed')
     },
   })
 }
@@ -90,7 +85,7 @@ export function useSearchDocuments() {
 export function useSubmitDocument() {
   return useMutation<DocumentSubmitResponse, Error, DocumentSubmitRequest>({
     mutationFn: async (request) => {
-      const response = await fetch(getApiUrl('submitDocument'), {
+      const response = await authorizedFetch(getApiUrl('submitDocument'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -98,12 +93,7 @@ export function useSubmitDocument() {
         body: JSON.stringify(request),
       })
 
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Document submission failed: ${errorText}`)
-      }
-
-      return response.json()
+      return handleApiResponse<DocumentSubmitResponse>(response, 'Document submission failed')
     },
   })
 }
@@ -117,17 +107,31 @@ export function useExtractMetadata() {
       const formData = new FormData()
       formData.append('file', file)
 
-      const response = await fetch(getApiUrl('extractMetadata'), {
+      const response = await authorizedFetch(getApiUrl('extractMetadata'), {
         method: 'POST',
         body: formData,
       })
 
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Metadata extraction failed: ${errorText}`)
-      }
+      return handleApiResponse<ExtractMetadataResponse>(response, 'Metadata extraction failed')
+    },
+  })
+}
 
-      return response.json()
+/**
+ * Hook to generate document description
+ */
+export function useGenerateDescription() {
+  return useMutation<GenerateDescriptionResponse, Error, GenerateDescriptionRequest>({
+    mutationFn: async ({ file }) => {
+      const formData = new FormData()
+      formData.append('file', file)
+
+      const response = await authorizedFetch(getApiUrl('generateDescription'), {
+        method: 'POST',
+        body: formData,
+      })
+
+      return handleApiResponse<GenerateDescriptionResponse>(response, 'Description generation failed')
     },
   })
 }
@@ -138,7 +142,7 @@ export function useExtractMetadata() {
 export function useAnonymizeContent() {
   return useMutation<AnonymizeResponse, Error, AnonymizeRequest>({
     mutationFn: async (request) => {
-      const response = await fetch(getApiUrl('anonymize'), {
+      const response = await authorizedFetch(getApiUrl('anonymize'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -146,15 +150,15 @@ export function useAnonymizeContent() {
         body: JSON.stringify(request),
       })
 
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Anonymization failed: ${errorText}`)
-      }
-
-      return response.json()
+      return handleApiResponse<AnonymizeResponse>(response, 'Anonymization failed')
     },
   })
 }
+
+/**
+ * Alias for useAnonymizeContent for backward compatibility
+ */
+export const useAnonymize = useAnonymizeContent
 
 /**
  * Hook to fetch all metadata options
@@ -163,14 +167,8 @@ export function useMetadataOptions() {
   return useQuery<MetadataOptionsResponse, Error>({
     queryKey: queryKeys.metadataOptions,
     queryFn: async () => {
-      const response = await fetch(getApiUrl('metadataOptions'))
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Failed to fetch metadata options: ${errorText}`)
-      }
-
-      return response.json()
+      const response = await authorizedFetch(getApiUrl('metadataOptions'))
+      return handleApiResponse<MetadataOptionsResponse>(response, 'Failed to fetch metadata options')
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
@@ -184,14 +182,11 @@ export function useMetadataOptionsByCategory(category: string) {
   return useQuery<{ success: boolean; category: string; options: string[]; errors?: string[] }, Error>({
     queryKey: queryKeys.metadataOptionsByCategory(category),
     queryFn: async () => {
-      const response = await fetch(`${getApiUrl('metadataOptions')}/${category}`)
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Failed to fetch metadata options for category ${category}: ${errorText}`)
-      }
-
-      return response.json()
+      const response = await authorizedFetch(`${getApiUrl('metadataOptions')}/${category}`)
+      return handleApiResponse<{ success: boolean; category: string; options: string[]; errors?: string[] }>(
+        response,
+        `Failed to fetch metadata options for category ${category}`
+      )
     },
     enabled: !!category,
     staleTime: 5 * 60 * 1000, // 5 minutes
@@ -207,7 +202,7 @@ export function useCreateMetadataOption() {
 
   return useMutation<MetadataOptionResponse, Error, CreateMetadataOptionRequest>({
     mutationFn: async (request) => {
-      const response = await fetch(getApiUrl('metadataOptions'), {
+      const response = await authorizedFetch(getApiUrl('metadataOptions'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -215,12 +210,7 @@ export function useCreateMetadataOption() {
         body: JSON.stringify(request),
       })
 
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Failed to create metadata option: ${errorText}`)
-      }
-
-      return response.json()
+      return handleApiResponse<MetadataOptionResponse>(response, 'Failed to create metadata option')
     },
     onSuccess: () => {
       // Invalidate metadata options queries to refetch
@@ -237,7 +227,7 @@ export function useUpdateMetadataOption(optionId: string) {
 
   return useMutation<MetadataOptionResponse, Error, UpdateMetadataOptionRequest>({
     mutationFn: async (request) => {
-      const response = await fetch(`${getApiUrl('metadataOptions')}/${optionId}`, {
+      const response = await authorizedFetch(`${getApiUrl('metadataOptions')}/${optionId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -245,12 +235,7 @@ export function useUpdateMetadataOption(optionId: string) {
         body: JSON.stringify(request),
       })
 
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Failed to update metadata option: ${errorText}`)
-      }
-
-      return response.json()
+      return handleApiResponse<MetadataOptionResponse>(response, 'Failed to update metadata option')
     },
     onSuccess: () => {
       // Invalidate metadata options queries to refetch
@@ -267,16 +252,11 @@ export function useDeleteMetadataOption() {
 
   return useMutation<MetadataOptionResponse, Error, string>({
     mutationFn: async (optionId) => {
-      const response = await fetch(`${getApiUrl('metadataOptions')}/${optionId}`, {
+      const response = await authorizedFetch(`${getApiUrl('metadataOptions')}/${optionId}`, {
         method: 'DELETE',
       })
 
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Failed to delete metadata option: ${errorText}`)
-      }
-
-      return response.json()
+      return handleApiResponse<MetadataOptionResponse>(response, 'Failed to delete metadata option')
     },
     onSuccess: () => {
       // Invalidate metadata options queries to refetch
@@ -292,14 +272,9 @@ export function useHealthCheck() {
   return useQuery<HealthResponse, Error>({
     queryKey: queryKeys.health,
     queryFn: async () => {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/health`)
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Health check failed: ${errorText}`)
-      }
-
-      return response.json()
+      // Health check is typically a public endpoint, so we use regular fetch
+      const response = await fetch(getApiUrl('health'))
+      return handleApiResponse<HealthResponse>(response, 'Health check failed')
     },
     refetchInterval: 30 * 1000, // Check every 30 seconds
     staleTime: 10 * 1000, // 10 seconds
@@ -368,14 +343,11 @@ export function useGetAllDocuments() {
   return useQuery<{ success: boolean; documents: any[]; total: number }, Error>({
     queryKey: ['all-documents'] as const,
     queryFn: async () => {
-      const response = await fetch(getApiUrl('allDocuments'))
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => response.statusText)
-        throw new Error(`Failed to fetch documents: ${errorText}`)
-      }
-
-      return response.json()
+      const response = await authorizedFetch(getApiUrl('allDocuments'))
+      return handleApiResponse<{ success: boolean; documents: any[]; total: number }>(
+        response,
+        'Failed to fetch documents'
+      )
     },
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 5 * 60 * 1000, // 5 minutes

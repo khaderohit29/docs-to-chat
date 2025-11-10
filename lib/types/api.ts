@@ -75,6 +75,7 @@ export interface DocumentSubmitRequest {
   anonymized_title?: string
   year_of_study?: string
   study_region?: string
+  company_name?: string
   client_categories?: string[]
   study_types?: string[]
   research_methodologies?: string[]
@@ -101,12 +102,20 @@ export interface PageInfo {
   description: string
 }
 
+export interface ExtractMetadataRequest {
+  file: File
+}
+
 export interface ExtractedMetadata {
   title?: string
   region?: string
   year?: string
   company_name?: string
   company_category?: string
+  research_methodologies?: string[]
+  study_types?: string[]
+  consumer_segments?: string[]
+  miscellaneous_tags?: string[]
 }
 
 export interface ExtractMetadataResponse {
@@ -122,12 +131,30 @@ export interface ExtractMetadataResponse {
 }
 
 // ============================================================================
+// DESCRIPTION GENERATION TYPES
+// ============================================================================
+
+export interface GenerateDescriptionRequest {
+  file: File
+}
+
+export interface GenerateDescriptionResponse {
+  description: string
+  success: boolean
+  file_type?: string
+  processing_method?: string
+  use_gemini?: boolean
+  warnings?: string[]
+}
+
+// ============================================================================
 // ANONYMIZATION TYPES
 // ============================================================================
 
 export interface AnonymizeRequest {
   content: string
   client_category: string
+  company_name?: string
   jargons?: JargonReplacement[]
   document_description?: string
 }

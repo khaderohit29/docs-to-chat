@@ -15,6 +15,7 @@ export const API_CONFIG = {
     // Document Processing
     submitDocument: '/submit-document',
     extractMetadata: '/extract-metadata',
+    generateDescription: '/generate-description',
     anonymize: '/anonymize',
     
     // Metadata Management

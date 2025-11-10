@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react"
 import { FolderIcon, ChevronRight, ChevronDown, MoreHorizontal } from "lucide-react"
 import ConversationRow from "./ConversationRow"
 import { motion, AnimatePresence } from "framer-motion"
+import { toast } from "sonner"
 
 interface Conversation {
   id: string;
@@ -66,7 +67,12 @@ export default function FolderRow({
   const handleRename = () => {
     const newName = prompt(`Rename folder "${name}" to:`, name)
     if (newName && newName.trim() && newName !== name) {
-      onRenameFolder?.(name, newName.trim())
+      try {
+        onRenameFolder?.(name, newName.trim())
+        toast.success(`Folder renamed to "${newName.trim()}"`)
+      } catch (error) {
+        toast.error("Failed to rename folder")
+      }
     }
     setShowMenu(false)
   }
@@ -77,7 +83,12 @@ export default function FolderRow({
         `Are you sure you want to delete the folder "${name}"? This will move all conversations to the root level.`,
       )
     ) {
-      onDeleteFolder?.(name)
+      try {
+        onDeleteFolder?.(name)
+        toast.success(`Folder "${name}" deleted successfully`)
+      } catch (error) {
+        toast.error("Failed to delete folder")
+      }
     }
     setShowMenu(false)
   }

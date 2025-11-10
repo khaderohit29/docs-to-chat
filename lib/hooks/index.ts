@@ -2,32 +2,25 @@
 // TANSTACK QUERY HOOKS INDEX
 // ============================================================================
 
-// Re-export all API hooks
+// Re-export all API hooks (main hooks)
 export * from './api'
 
-// Re-export ingest hooks, excluding conflicting ones
-export {
-  useExtractMetadata as useExtractMetadataIngest,
-  useAnonymizeContent as useAnonymizeContentIngest,
-  useSubmitDocument as useSubmitDocumentIngest,
-} from './ingest'
-
-// Re-export types for convenience
-export type {
-  DocumentSearchRequest,
-  DocumentSearchResponse,
-  DocumentSearchResult,
-  MetadataOptionsResponse,
-  MetadataOption,
-  ExtractMetadataRequest,
-  ExtractMetadataResponse,
-  AnonymizeRequest,
-  AnonymizeResponse,
-  DocumentSubmitRequest,
-  DocumentSubmitResponse,
-  useSearchDocuments,
-  useGetAllDocuments,
-} from './api'
+// Note: All hooks are now centralized in ./api.ts
+// The following hooks are available:
+// - useSearchDocuments
+// - useSubmitDocument
+// - useExtractMetadata
+// - useGenerateDescription
+// - useAnonymizeContent (also exported as useAnonymize for backward compatibility)
+// - useMetadataOptions
+// - useMetadataOptionsByCategory
+// - useCreateMetadataOption
+// - useUpdateMetadataOption
+// - useDeleteMetadataOption
+// - useHealthCheck
+// - useFilterOptions
+// - useSearchWithFilters
+// - useGetAllDocuments
 
 // ============================================================================
 // QUERY CLIENT CONFIGURATION

@@ -18,21 +18,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
 import { Info } from "lucide-react"
 import type { IngestForm } from "@/components/ingest/types"
 import { EditMetadataDialog } from "@/components/ingest/edit-metadata-dialog"
-import { API_CONFIG } from "@/lib/api-config"
-import { authorizedFetch } from "@/lib/authorized-fetch"
-
-interface MetadataOption {
-  id: string
-  value: string
-}
-
-interface MetadataOptions {
-  client_category: MetadataOption[]
-  consumer_segment: MetadataOption[]
-  methodology: MetadataOption[]
-  study_type: MetadataOption[]
-  misc_tag: MetadataOption[]
-}
+import { useMetadataOptions } from "@/lib/hooks"
 
 export function StepMetadata({
   form,
@@ -47,55 +33,37 @@ export function StepMetadata({
   onNext: () => void | Promise<void>
   isGenerating?: boolean
 }) {
-  const [options, setOptions] = useState<MetadataOptions>({
+  const { data: metadataData, isLoading: loadingOptions } = useMetadataOptions()
+
+  const options = metadataData?.success ? metadataData.options : {
     client_category: [],
     consumer_segment: [],
     methodology: [],
     study_type: [],
     misc_tag: [],
-  })
-  const [loadingOptions, setLoadingOptions] = useState(true)
-
-  const fetchMetadataOptions = async () => {
-    setLoadingOptions(true)
-    try {
-      const response = await authorizedFetch(`${API_CONFIG.baseUrl}/metadata-options`)
-      const data = await response.json()
-      if (data.success) {
-        setOptions(data.options)
-      }
-    } catch (error) {
-      console.error("Failed to fetch metadata options:", error)
-    } finally {
-      setLoadingOptions(false)
-    }
   }
 
-  useEffect(() => {
-    fetchMetadataOptions()
-  }, [])
-
-  const clientCategoryOptions = options.client_category.map((opt) => ({
+  const clientCategoryOptions = (options.client_category || []).map((opt) => ({
     label: opt.value,
     value: opt.value,
   }))
 
-  const consumerSegmentOptions = options.consumer_segment.map((opt) => ({
+  const consumerSegmentOptions = (options.consumer_segment || []).map((opt) => ({
     label: opt.value,
     value: opt.value,
   }))
 
-  const methodologyOptions = options.methodology.map((opt) => ({
+  const methodologyOptions = (options.methodology || []).map((opt) => ({
     label: opt.value,
     value: opt.value,
   }))
 
-  const studyTypeOptions = options.study_type.map((opt) => ({
+  const studyTypeOptions = (options.study_type || []).map((opt) => ({
     label: opt.value,
     value: opt.value,
   }))
 
-  const miscTagOptions = options.misc_tag.map((opt) => ({
+  const miscTagOptions = (options.misc_tag || []).map((opt) => ({
     label: opt.value,
     value: opt.value,
   }))
@@ -104,7 +72,7 @@ export function StepMetadata({
     <Card className="w-full">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <CardTitle className="text-xl font-semibold">Step 2: Enter Metadata</CardTitle>
-        <EditMetadataDialog onOptionsUpdated={fetchMetadataOptions} />
+        <EditMetadataDialog />
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

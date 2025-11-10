@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cls } from "./utils"
+import { toast } from "sonner"
 
 // Type definitions for Web Speech API
 interface SpeechRecognition extends EventTarget {
@@ -141,7 +142,9 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
           console.error("Speech recognition error:", event.error)
           setIsRecording(false)
           if (event.error === "not-allowed") {
-            alert("Microphone permission denied. Please enable microphone access in your browser settings.")
+            toast.error("Microphone permission denied. Please enable microphone access in your browser settings.")
+          } else {
+            toast.error(`Speech recognition error: ${event.error}`)
           }
         }
 
@@ -228,7 +231,7 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
 
   function handleMicrophoneToggle() {
     if (!isSpeechSupported || !recognitionRef.current) {
-      alert("Speech recognition is not supported in your browser. Please use Chrome or Edge.")
+      toast.error("Speech recognition is not supported in your browser. Please use Chrome or Edge.")
       return
     }
 

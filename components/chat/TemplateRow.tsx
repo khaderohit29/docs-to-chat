@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react"
 import { FileText, MoreHorizontal, Copy, Edit3, Trash2 } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Template } from "./mockData"
+import { toast } from "sonner"
 
 interface TemplateRowProps {
   template: Template;
@@ -46,14 +47,24 @@ export default function TemplateRow({ template, onUseTemplate, onEditTemplate, o
   const handleRename = () => {
     const newName = prompt(`Rename template "${template.name}" to:`, template.name)
     if (newName && newName.trim() && newName !== template.name) {
-      onRenameTemplate?.(template.id, newName.trim())
+      try {
+        onRenameTemplate?.(template.id, newName.trim())
+        toast.success(`Template renamed to "${newName.trim()}"`)
+      } catch (error) {
+        toast.error("Failed to rename template")
+      }
     }
     setShowMenu(false)
   }
 
   const handleDelete = () => {
     if (confirm(`Are you sure you want to delete the template "${template.name}"?`)) {
-      onDeleteTemplate?.(template.id)
+      try {
+        onDeleteTemplate?.(template.id)
+        toast.success(`Template "${template.name}" deleted successfully`)
+      } catch (error) {
+        toast.error("Failed to delete template")
+      }
     }
     setShowMenu(false)
   }

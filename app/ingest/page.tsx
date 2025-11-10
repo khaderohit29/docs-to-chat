@@ -16,10 +16,9 @@ import {
   useAnonymize,
   useExtractMetadata,
   useSubmitDocument,
-} from "@/components/ingest/api-hooks"
+} from "@/lib/hooks"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { Jargon, IngestForm } from "@/components/ingest/types"
-import { ThemeToggle } from "@/components/theme/theme-toggle"
 import AuthButton from "@/components/auth/auth-button"
 
 export default function IngestPage() {
@@ -205,7 +204,6 @@ export default function IngestPage() {
         year_of_study: form.year_of_study,
         study_region: form.study_region,
         company_name: form.company_name || undefined,
-        status: "completed",
         client_categories: form.client_categories,
         study_types: form.study_types,
         research_methodologies: form.research_methodologies,
