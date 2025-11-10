@@ -377,6 +377,7 @@ async def anonymize_text(request: AnonymizeRequest) -> AnonymizeResponse:
 @app.post("/submit-document", response_model=DocumentSubmitResponse)
 async def submit_document(
     request: DocumentSubmitRequest,
+    http_request: Request,
     doc_repo: DocumentRepository = Depends(get_document_repository),
     chunk_repo: ChunkRepository = Depends(get_chunk_repository),
 ) -> DocumentSubmitResponse:
@@ -386,6 +387,7 @@ async def submit_document(
     
     Args:
         request: Document submission request with all metadata and content
+        http_request: HTTP request object to access user information
         doc_repo: Document repository
         chunk_repo: Chunk repository
         
@@ -412,9 +414,41 @@ async def submit_document(
                 errors=["anonymized_text is required"],
             )
         
+        # Get user ID from JWT claims (Better Auth uses 'sub' as user ID)
+        user_id = None
+        if hasattr(http_request.state, 'user') and http_request.state.user:
+            user_claims = http_request.state.user
+            # Better Auth typically uses 'sub' for user ID, but also check 'user_id' or 'id'
+            user_id = user_claims.get('sub') or user_claims.get('user_id') or user_claims.get('id')
+            if user_id:
+                logger.debug(f"Document submission by user: {user_id}")
+        
         logger.info(f"Submitting document: {request.file_name}")
         
-        # Create document
+        # Chunk the anonymized text and get token count
+        chunks, total_tokens = chunking_service.chunk_text(
+            text=request.anonymized_text,
+            metadata={
+                "file_name": request.file_name,
+                "file_type": request.file_type,
+            },
+        )
+        
+        # Fallback if chunking returns empty
+        if not chunks:
+            chunks = [
+                {
+                    "chunk_index": 0,
+                    "text": request.anonymized_text,
+                    "enriched_text": request.anonymized_text,
+                    "metadata": {},
+                }
+            ]
+            # Estimate tokens for fallback case (rough estimate: 1 token ≈ 4 characters)
+            if total_tokens == 0:
+                total_tokens = len(request.anonymized_text) // 4
+        
+        # Create document with token count and user ID
         document_data = DocumentCreate(
             file_name=request.file_name,
             file_type=request.file_type,
@@ -432,28 +466,11 @@ async def submit_document(
             anonymized_text=request.anonymized_text,
             document_description=request.document_description,
             jargons=request.jargons,
+            token_count=total_tokens,
+            created_by=user_id,
         )
         
         document = await doc_repo.create(document_data)
-        
-        # Chunk the anonymized text
-        chunks = chunking_service.chunk_text(
-            text=request.anonymized_text,
-            metadata={
-                "file_name": request.file_name,
-                "file_type": request.file_type,
-            },
-        )
-        
-        if not chunks:
-            chunks = [
-                {
-                    "chunk_index": 0,
-                    "text": request.anonymized_text,
-                    "enriched_text": request.anonymized_text,
-                    "metadata": {},
-                }
-            ]
         
         # Generate embeddings for all chunks in batch
         chunk_texts = [chunk["enriched_text"] for chunk in chunks]
@@ -478,7 +495,7 @@ async def submit_document(
         # Update document chunk count
         await doc_repo.update_chunk_count(document.id, len(chunks))
         
-        logger.info(f"✓ Document stored successfully with ID: {document.id}")
+        logger.info(f"✓ Document stored successfully with ID: {document.id} (tokens: {total_tokens}, created_by: {user_id})")
         return DocumentSubmitResponse(
             success=True,
             document_id=document.id,

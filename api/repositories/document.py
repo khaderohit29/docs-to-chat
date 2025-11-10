@@ -52,6 +52,8 @@ class DocumentRepository:
             anonymized_text=document_data.anonymized_text,
             document_description=document_data.document_description,
             jargons=jargons_dict,
+            token_count=document_data.token_count,
+            created_by=document_data.created_by,
         )
         
         self.session.add(document)

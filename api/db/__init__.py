@@ -2,7 +2,7 @@
 Database package - SQLAlchemy models, session, and utilities
 """
 from api.db.base import Base, BaseModel, TimestampMixin, UUIDMixin
-from api.db.models import Document, DocumentChunk, MetadataOption
+from api.db.models import Document, DocumentChunk, MetadataOption, User
 from api.db.session import (
     AsyncSessionLocal,
     close_db,
@@ -21,6 +21,7 @@ __all__ = [
     "Document",
     "DocumentChunk",
     "MetadataOption",
+    "User",
     # Session
     "engine",
     "AsyncSessionLocal",

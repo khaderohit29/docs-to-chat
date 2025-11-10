@@ -2,7 +2,7 @@
 Chunking service using Docling's hybrid chunking approach
 """
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Tuple
 import tempfile
 import os
 from pathlib import Path
@@ -60,7 +60,7 @@ class ChunkingService:
         self, 
         chunks_list: List[Any], 
         min_tokens: int = 50
-    ) -> List[Dict[str, Any]]:
+    ) -> Tuple[List[Dict[str, Any]], int]:
         """
         Merge chunks with less than min_tokens with the previous chunk
         
@@ -69,14 +69,15 @@ class ChunkingService:
             min_tokens: Minimum number of tokens for a chunk (default: 50)
             
         Returns:
-            List of merged chunk dictionaries
+            Tuple of (List of merged chunk dictionaries, total_token_count)
         """
         if not chunks_list:
-            return []
+            return [], 0
         
         merged_chunks = []
         accumulated_text = ""
         accumulated_enriched = ""
+        total_tokens = 0
         
         for i, chunk in enumerate(chunks_list):
             chunk_text = chunk.text
@@ -109,6 +110,7 @@ class ChunkingService:
                     "text": accumulated_text,
                     "enriched_text": accumulated_enriched,
                 })
+                total_tokens += current_tokens
                 
                 # Start new accumulation with current chunk
                 accumulated_text = chunk_text
@@ -122,15 +124,16 @@ class ChunkingService:
                 "text": accumulated_text,
                 "enriched_text": accumulated_enriched,
             })
+            total_tokens += current_tokens
         
-        logger.info(f"Merged {len(chunks_list)} chunks into {len(merged_chunks)} chunks (min_tokens={min_tokens})")
-        return merged_chunks
+        logger.info(f"Merged {len(chunks_list)} chunks into {len(merged_chunks)} chunks (min_tokens={min_tokens}, total_tokens={total_tokens})")
+        return merged_chunks, total_tokens
     
     def chunk_text(
         self, 
         text: str, 
         metadata: Dict[str, Any] = None
-    ) -> List[Dict[str, Any]]:
+    ) -> Tuple[List[Dict[str, Any]], int]:
         """
         Chunk text using Docling's hybrid chunking with context enrichment
         
@@ -139,12 +142,12 @@ class ChunkingService:
             metadata: Optional metadata to include with each chunk
             
         Returns:
-            List of chunk dictionaries with text and contextualized text
+            Tuple of (List of chunk dictionaries with text and contextualized text, total_token_count)
         """
         try:
             if not text or not text.strip():
                 logger.warning("Empty text provided for chunking")
-                return []
+                return [], 0
             
             # Create a temporary markdown file to process with Docling
             with tempfile.NamedTemporaryFile(mode='w', suffix='.md', delete=False, encoding='utf-8') as tmp_file:
@@ -161,14 +164,14 @@ class ChunkingService:
                 chunks_list = list(chunk_iter)
                 
                 # Merge chunks that are smaller than 50 tokens
-                chunks = self._merge_small_chunks(chunks_list, min_tokens=50)
+                chunks, total_tokens = self._merge_small_chunks(chunks_list, min_tokens=50)
                 
                 # Add metadata to each chunk
                 for chunk in chunks:
                     chunk["metadata"] = metadata or {}
                 
-                logger.info(f"Created {len(chunks)} contextualized chunks from text (with 50 token minimum)")
-                return chunks
+                logger.info(f"Created {len(chunks)} contextualized chunks from text (with 50 token minimum, total_tokens={total_tokens})")
+                return chunks, total_tokens
                 
             finally:
                 # Clean up temporary file
@@ -188,7 +191,7 @@ class ChunkingService:
         self, 
         text: str, 
         metadata: Dict[str, Any] = None
-    ) -> List[Dict[str, Any]]:
+    ) -> Tuple[List[Dict[str, Any]], int]:
         """
         Fallback simple chunking if Docling fails
         
@@ -197,7 +200,7 @@ class ChunkingService:
             metadata: Optional metadata to include with each chunk
             
         Returns:
-            List of chunk dictionaries
+            Tuple of (List of chunk dictionaries, total_token_count)
         """
         # Simple chunking strategy: split by paragraphs and group by token count
         MAX_TOKENS = 2048  # Match the HybridChunker setting
@@ -206,6 +209,7 @@ class ChunkingService:
         chunks = []
         current_chunk = []
         current_tokens = 0
+        total_tokens = 0
         
         for para in paragraphs:
             if not para.strip():
@@ -223,6 +227,7 @@ class ChunkingService:
                     "enriched_text": chunk_text,  # No contextualization in fallback
                     "metadata": metadata or {}
                 })
+                total_tokens += current_tokens
                 current_chunk = [para]
                 current_tokens = para_tokens
             else:
@@ -238,15 +243,16 @@ class ChunkingService:
                 "enriched_text": chunk_text,  # No contextualization in fallback
                 "metadata": metadata or {}
             })
+            total_tokens += current_tokens
         
-        logger.info(f"Created {len(chunks)} simple chunks from text (fallback mode)")
-        return chunks
+        logger.info(f"Created {len(chunks)} simple chunks from text (fallback mode, total_tokens={total_tokens})")
+        return chunks, total_tokens
     
     def chunk_document_from_file(
         self, 
         file_path: str, 
         metadata: Dict[str, Any] = None
-    ) -> List[Dict[str, Any]]:
+    ) -> Tuple[List[Dict[str, Any]], int]:
         """
         Chunk a document file using Docling's hybrid chunking with contextualization
         
@@ -255,7 +261,7 @@ class ChunkingService:
             metadata: Optional metadata to include with each chunk
             
         Returns:
-            List of chunk dictionaries with text and contextualized text
+            Tuple of (List of chunk dictionaries with text and contextualized text, total_token_count)
         """
         try:
             # Convert document using Docling
@@ -267,18 +273,18 @@ class ChunkingService:
             chunks_list = list(chunk_iter)
             
             # Merge chunks that are smaller than 50 tokens
-            chunks = self._merge_small_chunks(chunks_list, min_tokens=50)
+            chunks, total_tokens = self._merge_small_chunks(chunks_list, min_tokens=50)
             
             # Add metadata to each chunk
             for chunk in chunks:
                 chunk["metadata"] = metadata or {}
             
-            logger.info(f"Created {len(chunks)} contextualized chunks from file: {file_path} (with 50 token minimum)")
-            return chunks
+            logger.info(f"Created {len(chunks)} contextualized chunks from file: {file_path} (with 50 token minimum, total_tokens={total_tokens})")
+            return chunks, total_tokens
             
         except Exception as e:
             logger.error(f"Error chunking document from file: {e}", exc_info=True)
-            return []
+            return [], 0
     
 
 

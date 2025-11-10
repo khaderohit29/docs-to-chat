@@ -13,6 +13,7 @@ from api.enums import DocumentStatus, FileType, ProcessingMethod
 
 if TYPE_CHECKING:
     from api.schemas.chunk import ChunkResponse
+    from api.schemas.user import UserSummary
 
 
 class JargonReplacement(BaseModel):
@@ -51,6 +52,8 @@ class DocumentCreate(DocumentBase):
     """Schema for creating a document"""
     anonymized_text: str = Field(..., min_length=1, description="Required anonymized content")
     jargons: List[JargonReplacement] = Field(default_factory=list)
+    token_count: Optional[int] = Field(None, ge=0, description="Total number of tokens from chunking")
+    created_by: Optional[str] = Field(None, max_length=255, description="User ID who created the document")
 
 
 class DocumentUpdate(BaseModel):
@@ -98,8 +101,17 @@ class DocumentResponse(DocumentBase):
     anonymized_text: Optional[str] = None
     jargons: dict = Field(default_factory=dict)
     total_chunks: int = 0
+    token_count: Optional[int] = None
+    created_by: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+    
+    model_config = ConfigDict(from_attributes=True)
+
+
+class DocumentResponseWithCreator(DocumentResponse):
+    """Document response with creator information included"""
+    creator: Optional["UserSummary"] = Field(None, description="User who created the document")
     
     model_config = ConfigDict(from_attributes=True)
 

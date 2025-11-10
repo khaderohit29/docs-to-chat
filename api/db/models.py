@@ -7,10 +7,12 @@ from typing import List, Optional
 from uuid import UUID
 
 from pgvector.sqlalchemy import Vector
+from datetime import datetime
 from sqlalchemy import (
     ARRAY,
     BigInteger,
     Boolean,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -20,8 +22,45 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from api.db.base import BaseModel
+from api.db.base import Base, BaseModel
 from api.enums import DocumentStatus, FileType, MetadataCategory, ProcessingMethod
+
+
+class User(Base):
+    """
+    User model - references Better Auth user table
+    This is a read-only reference to Better Auth's user table.
+    Note: Does not inherit from BaseModel because Better Auth uses text ID and camelCase columns.
+    """
+    __tablename__ = "user"
+    
+    # Better Auth user fields
+    # Primary key is text, not UUID
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+    # Map camelCase database columns to snake_case Python attributes
+    email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, name="emailVerified")
+    image: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    role: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    banned: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    ban_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True, name="banReason")
+    ban_expires: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, name="banExpires")
+    account_status: Mapped[Optional[str]] = mapped_column(Text, nullable=True, name="accountStatus")
+    
+    # Better Auth uses createdAt and updatedAt (camelCase)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, name="createdAt")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, name="updatedAt")
+    
+    # Relationships
+    documents: Mapped[List["Document"]] = relationship(
+        "Document",
+        back_populates="creator",
+        lazy="selectin"
+    )
+    
+    def __repr__(self) -> str:
+        return f"User(id={self.id!r}, email={self.email!r})"
 
 
 class Document(BaseModel):
@@ -94,6 +133,15 @@ class Document(BaseModel):
     
     # Statistics
     total_chunks: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    token_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    
+    # User tracking - foreign key to Better Auth user table
+    created_by: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
     
     # Relationships
     chunks: Mapped[List["DocumentChunk"]] = relationship(
@@ -101,6 +149,13 @@ class Document(BaseModel):
         back_populates="document",
         cascade="all, delete-orphan",
         lazy="selectin"  # Load chunks with document
+    )
+    
+    creator: Mapped[Optional["User"]] = relationship(
+        "User",
+        back_populates="documents",
+        lazy="selectin",  # Load creator with document
+        foreign_keys=[created_by]
     )
     
     # Indexes
