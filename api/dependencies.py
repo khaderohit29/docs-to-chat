@@ -3,9 +3,9 @@ FastAPI Dependencies
 
 Provides reusable dependencies for dependency injection.
 """
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.db.session import get_db
@@ -42,11 +42,22 @@ async def get_metadata_repository(
     yield MetadataRepository(db)
 
 
+def get_current_user(request: Request) -> Dict[str, Any]:
+    """
+    Retrieve authenticated Better Auth user claims from the request state.
+    """
+    claims = getattr(request.state, "user", None)
+    if claims is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+    return claims
+
+
 # Re-export get_db for convenience
 __all__ = [
     "get_db",
     "get_document_repository",
     "get_chunk_repository",
     "get_metadata_repository",
+    "get_current_user",
 ]
 

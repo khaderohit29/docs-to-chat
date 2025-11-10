@@ -2,4 +2,3 @@
 2. protect the website with login
 3. add complete document in context for small docments on combinantion of documents
 4. memory to chat for tasks such as summerization
-

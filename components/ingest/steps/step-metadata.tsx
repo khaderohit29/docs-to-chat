@@ -19,6 +19,7 @@ import { Info } from "lucide-react"
 import type { IngestForm } from "@/components/ingest/types"
 import { EditMetadataDialog } from "@/components/ingest/edit-metadata-dialog"
 import { API_CONFIG } from "@/lib/api-config"
+import { authorizedFetch } from "@/lib/authorized-fetch"
 
 interface MetadataOption {
   id: string
@@ -58,7 +59,7 @@ export function StepMetadata({
   const fetchMetadataOptions = async () => {
     setLoadingOptions(true)
     try {
-      const response = await fetch(`${API_CONFIG.baseUrl}/metadata-options`)
+      const response = await authorizedFetch(`${API_CONFIG.baseUrl}/metadata-options`)
       const data = await response.json()
       if (data.success) {
         setOptions(data.options)

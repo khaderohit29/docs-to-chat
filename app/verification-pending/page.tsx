@@ -1,6 +1,5 @@
 import { auth } from "@/auth"
 import { Button } from "@/components/ui/button"
-import { ThemeToggle } from "@/components/theme/theme-toggle"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import AuthButton from "@/components/auth/auth-button"

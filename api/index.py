@@ -10,8 +10,9 @@ from datetime import datetime
 from typing import Any, Dict
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.config import settings
@@ -40,6 +41,7 @@ from api.schemas import (
 )
 from api.services.document_service import DocumentService
 from api.services.gemini_service import anonymize_content
+from api.utils.auth import AuthenticationError, authenticate_bearer_token
 
 # Logger
 logger = logging.getLogger(__name__)
@@ -85,6 +87,48 @@ app.add_middleware(
 
 # Initialize services (keep existing document processing logic)
 document_service = DocumentService()
+
+PUBLIC_PATHS = {"/health"}
+PUBLIC_PATH_PREFIXES = ("/docs", "/redoc", "/openapi")
+
+
+@app.middleware("http")
+async def better_auth_middleware(request: Request, call_next):
+    """
+    Authenticate incoming requests using Better Auth JWT tokens.
+    
+    Public paths (health checks, API docs) bypass authentication.
+    All other requests require a valid Bearer token in the Authorization header.
+    """
+    path = request.url.path
+
+    # Allow OPTIONS requests for CORS preflight
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
+    # Allow public paths without authentication
+    if path in PUBLIC_PATHS or path.startswith("/health/") or any(
+        path.startswith(prefix) for prefix in PUBLIC_PATH_PREFIXES
+    ):
+        return await call_next(request)
+
+    # Authenticate all other requests
+    try:
+        claims = await authenticate_bearer_token(request.headers.get("Authorization"))
+        request.state.user = claims
+    except AuthenticationError as auth_error:
+        # Return error response with CORS headers if needed
+        response = JSONResponse(
+            status_code=auth_error.status_code,
+            content={"detail": auth_error.detail},
+        )
+        origin = request.headers.get("origin")
+        if origin and origin in settings.cors_origins_list:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+        return response
+
+    return await call_next(request)
 
 
 @app.get("/health", response_model=HealthResponse)

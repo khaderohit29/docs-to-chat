@@ -49,6 +49,40 @@ class Settings(BaseSettings):
     PDF_DPI: int = Field(default=200, ge=72, le=600)
     MAX_PAGES_TO_PROCESS: int = Field(default=2, ge=1, le=100)
     
+    # Better Auth Integration
+    BETTER_AUTH_BASE_URL: str = Field(
+        ...,
+        description="Base URL of the Better Auth deployment (e.g. https://app.example.com)",
+    )
+    BETTER_AUTH_JWKS_URL: str | None = Field(
+        default=None,
+        description="Override for JWKS endpoint. Defaults to {BETTER_AUTH_BASE_URL}/api/auth/jwks",
+    )
+    BETTER_AUTH_AUDIENCE: str | None = Field(
+        default=None,
+        description="Expected Better Auth JWT audience. Defaults to BETTER_AUTH_BASE_URL when unset.",
+    )
+    BETTER_AUTH_ISSUER: str | None = Field(
+        default=None,
+        description="Expected Better Auth JWT issuer. Defaults to BETTER_AUTH_BASE_URL when unset.",
+    )
+    BETTER_AUTH_ALLOWED_ALGORITHMS: str = Field(
+        default="RS256",
+        description="Comma separated list of acceptable JWT algorithms.",
+    )
+    BETTER_AUTH_JWKS_CACHE_SECONDS: int = Field(
+        default=600,
+        ge=60,
+        le=86400,
+        description="How long to cache the JWKS response in seconds.",
+    )
+    BETTER_AUTH_HTTP_TIMEOUT: float = Field(
+        default=5.0,
+        gt=0,
+        le=30,
+        description="HTTP timeout (seconds) when calling Better Auth endpoints.",
+    )
+
     # Embedding Configuration  
     # Note: Gemini embeddings support max 1536 dimensions
     EMBEDDING_MODEL: str = "gemini-embedding-001"
@@ -95,6 +129,32 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> List[str]:
         """Get CORS origins as a list"""
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def better_auth_jwks_url(self) -> str:
+        """Derive JWKS URL from base URL when not explicitly provided."""
+        if self.BETTER_AUTH_JWKS_URL:
+            return self.BETTER_AUTH_JWKS_URL
+        return f"{self.BETTER_AUTH_BASE_URL.rstrip('/')}/api/auth/jwks"
+
+    @property
+    def better_auth_algorithms(self) -> List[str]:
+        """List of accepted JWT algorithms."""
+        return [
+            alg.strip()
+            for alg in self.BETTER_AUTH_ALLOWED_ALGORITHMS.split(",")
+            if alg.strip()
+        ]
+
+    @property
+    def better_auth_issuer(self) -> str:
+        """Expected JWT issuer."""
+        return self.BETTER_AUTH_ISSUER or self.BETTER_AUTH_BASE_URL
+
+    @property
+    def better_auth_audience(self) -> str | None:
+        """Expected JWT audience."""
+        return self.BETTER_AUTH_AUDIENCE or None
     
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Settings, Plus, Trash2, Check, X, Edit2 } from "lucide-react"
 import { API_CONFIG } from "@/lib/api-config"
+import { authorizedFetch } from "@/lib/authorized-fetch"
 
 interface MetadataOption {
   id: string
@@ -70,7 +71,7 @@ export function EditMetadataDialog({ onOptionsUpdated }: EditMetadataDialogProps
   const fetchOptions = async () => {
     setLoading(true)
     try {
-      const response = await fetch(`${API_CONFIG.baseUrl}/metadata-options`)
+      const response = await authorizedFetch(`${API_CONFIG.baseUrl}/metadata-options`)
       const data = await response.json()
       if (data.success) {
         setOptions(data.options)
@@ -89,7 +90,7 @@ export function EditMetadataDialog({ onOptionsUpdated }: EditMetadataDialogProps
     }
 
     try {
-      const response = await fetch(`${API_CONFIG.baseUrl}/metadata-options`, {
+      const response = await authorizedFetch(`${API_CONFIG.baseUrl}/metadata-options`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -119,7 +120,7 @@ export function EditMetadataDialog({ onOptionsUpdated }: EditMetadataDialogProps
     }
 
     try {
-      const response = await fetch(`${API_CONFIG.baseUrl}/metadata-options/${optionId}`, {
+      const response = await authorizedFetch(`${API_CONFIG.baseUrl}/metadata-options/${optionId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -148,7 +149,7 @@ export function EditMetadataDialog({ onOptionsUpdated }: EditMetadataDialogProps
     }
 
     try {
-      const response = await fetch(`${API_CONFIG.baseUrl}/metadata-options/${optionId}`, {
+      const response = await authorizedFetch(`${API_CONFIG.baseUrl}/metadata-options/${optionId}`, {
         method: "DELETE",
       })
 

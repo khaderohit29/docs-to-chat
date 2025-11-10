@@ -2,6 +2,7 @@
 
 // Import using require fallback to tolerate missing types in some envs
 import { useMutation, UseMutationResult } from '@tanstack/react-query'
+import { authorizedFetch } from '@/lib/authorized-fetch'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
 
@@ -27,7 +28,7 @@ export function useGenerateDescription() {
     mutationFn: async ({ file }: GenerateDescriptionPayload) => {
       const formData = new FormData()
       formData.append("file", file)
-      const res = await fetch(`${API_BASE}/generate-description`, { method: 'POST', body: formData })
+      const res = await authorizedFetch(`${API_BASE}/generate-description`, { method: 'POST', body: formData })
       if (!res.ok) throw new Error(await res.text())
       return res.json()
     },
@@ -39,7 +40,7 @@ type AnonymizePayload = { content: string; client_category: string; jargons: Arr
 export function useAnonymize(): UseMutationResult<{ anonymized_content: string; success: boolean; errors: string[] }, Error, AnonymizePayload> {
   return useMutation<{ anonymized_content: string; success: boolean; errors: string[] }, Error, AnonymizePayload>({
     mutationFn: async (payload: AnonymizePayload) => {
-      const res = await fetch(`${API_BASE}/anonymize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const res = await authorizedFetch(`${API_BASE}/anonymize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       if (!res.ok) throw new Error(await res.text())
       return res.json()
     },
@@ -55,7 +56,7 @@ export function useExtractMetadata(): UseMutationResult<ExtractMetadataResponse,
     mutationFn: async ({ file }: ExtractMetadataPayload) => {
       const formData = new FormData()
       formData.append("file", file)
-      const res = await fetch(`${API_BASE}/extract-metadata`, { method: 'POST', body: formData })
+      const res = await authorizedFetch(`${API_BASE}/extract-metadata`, { method: 'POST', body: formData })
       if (!res.ok) throw new Error(await res.text())
       return res.json()
     },
@@ -91,7 +92,7 @@ type SubmitDocumentResponse = {
 export function useSubmitDocument(): UseMutationResult<SubmitDocumentResponse, Error, SubmitDocumentPayload> {
   return useMutation<SubmitDocumentResponse, Error, SubmitDocumentPayload>({
     mutationFn: async (payload: SubmitDocumentPayload) => {
-      const res = await fetch(`${API_BASE}/submit-document`, {
+      const res = await authorizedFetch(`${API_BASE}/submit-document`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

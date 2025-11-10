@@ -14,6 +14,8 @@ GOOGLE_API_KEY=your_gemini_api_key_here
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 PORT=8000
 GEMINI_MODEL=gemini-2.5-flash
+BETTER_AUTH_BASE_URL=http://localhost:3000
+BETTER_AUTH_AUDIENCE=http://localhost:3000
 EOF
 ```
 
@@ -165,6 +167,20 @@ python migrate_to_neon.py
 | `MAX_IMAGE_SIDE_PX` | | `1600` | Max image processing size |
 | `PDF_DPI` | | `200` | PDF rendering DPI |
 | `MAX_PAGES_TO_PROCESS` | | `2` | Max pages for image processing |
+| `BETTER_AUTH_BASE_URL` | ✓ | - | Base URL for your Better Auth deployment |
+| `BETTER_AUTH_AUDIENCE` | | `BETTER_AUTH_BASE_URL` | Expected JWT audience |
+| `BETTER_AUTH_ISSUER` | | `BETTER_AUTH_BASE_URL` | Expected JWT issuer |
+| `BETTER_AUTH_JWKS_URL` | | `{BASE}/api/auth/jwks` | Override JWKS endpoint |
+| `BETTER_AUTH_ALLOWED_ALGORITHMS` | | `RS256` | Accepted JWT algorithms |
+| `BETTER_AUTH_JWKS_CACHE_SECONDS` | | `600` | JWKS cache duration |
+| `BETTER_AUTH_HTTP_TIMEOUT` | | `5.0` | Timeout for Better Auth HTTP calls |
+
+## Authentication
+
+- Obtain a Better Auth JWT for the signed-in user via `/api/auth/token` or the `set-auth-jwt` response header.
+- Send requests to this API with `Authorization: Bearer <token>`.
+- The backend verifies tokens against the Better Auth JWKS endpoint and makes the decoded claims available in `request.state.user` and via the `get_current_user` dependency.
+- Health checks (`/health`) and documentation routes (`/docs`, `/redoc`, `/openapi.json`) remain publicly accessible. Adjust the middleware exclusions in `api/index.py` if you need different behaviour.
 
 ## Links
 

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { User, LogOut, LogIn } from "lucide-react"
 import { signOut, useSession } from "@/lib/auth-client"
+import { clearBetterAuthToken } from "@/lib/better-auth-token"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ThemeToggle } from "../theme/theme-toggle"
@@ -16,6 +17,7 @@ export default function AuthButton() {
     await signOut({
       fetchOptions: {
         onSuccess: () => {
+          clearBetterAuthToken()
           router.push("/")
         },
       },

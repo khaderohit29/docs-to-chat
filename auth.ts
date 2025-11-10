@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth';
-import { admin } from 'better-auth/plugins';
+import { admin, jwt } from 'better-auth/plugins';
 import { pool } from '@/lib/db';
 
 export const auth = betterAuth({
@@ -40,6 +40,13 @@ export const auth = betterAuth({
         })
     },
     plugins: [
-        admin()
+        admin(),
+        jwt({
+            jwks: {
+                keyPairConfig: {
+                    alg: "RS256",
+                },
+            },
+        }),
     ],
 });
