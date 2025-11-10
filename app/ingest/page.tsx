@@ -20,6 +20,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { Jargon, IngestForm } from "@/components/ingest/types"
 import { ThemeToggle } from "@/components/theme/theme-toggle"
+import AuthButton from "@/components/auth/auth-button"
 
 export default function IngestPage() {
   const [queryClient] = React.useState(() => new QueryClient())
@@ -240,7 +241,7 @@ export default function IngestPage() {
       <main className="min-h-screen bg-background">
         {/* Theme Toggle */}
         <div className="fixed top-4 right-4 z-50">
-          <ThemeToggle />
+          <AuthButton />
         </div>
 
         <div className="mx-auto max-w-7xl p-6">

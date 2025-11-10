@@ -155,7 +155,7 @@ export default function SignUp() {
 								password,
 								name: `${firstName} ${lastName}`,
 								image: image ? await convertImageToBase64(image) : "",
-								callbackURL: "/",
+								callbackURL: "/verification-pending",
 								fetchOptions: {
 									onResponse: () => {
 										setLoading(false);
@@ -166,7 +166,18 @@ export default function SignUp() {
 									onError: (ctx) => {
 										toast.error(ctx.error.message);
 									},
-									onSuccess: async () => {
+									onSuccess: async (ctx) => {
+										const status =
+											ctx.data?.user?.accountStatus ??
+											ctx.data?.session?.user?.accountStatus ??
+											"pending";
+										if (status !== "approved") {
+											toast.info(
+												"Your account is awaiting approval from an administrator."
+											);
+											router.push("/verification-pending");
+											return;
+										}
 										router.push("/");
 									},
 								},

@@ -1,4 +1,4 @@
-import SignUp from "@/components/(auth)/sign-up"
+import SignUp from "@/components/auth/sign-up"
 import { ThemeToggle } from "@/components/theme/theme-toggle"
 
 export default function SignUpPage() {

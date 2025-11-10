@@ -6,6 +6,16 @@ export const auth = betterAuth({
     database: pool,
     basePath: '/api/auth',
     baseURL: process.env.NEXT_PUBLIC_APP_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000'),
+    user: {
+        additionalFields: {
+            accountStatus: {
+                type: 'string',
+                input: false,
+                required: false,
+                defaultValue: 'pending',
+            },
+        },
+    },
     emailAndPassword: {
         enabled: true,
         async sendResetPassword({ user, url, token }, request) {

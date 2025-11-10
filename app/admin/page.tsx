@@ -34,6 +34,9 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { authClient, useSession } from "@/lib/auth-client"
 import { Search, Plus, Edit2, Trash2, Users, Loader2 } from "lucide-react"
 import { toast } from "sonner"
+import AuthButton from "@/components/auth/auth-button"
+
+const STATUS_OPTIONS = ["pending", "approved", "suspended"] as const
 
 interface User {
   id: string
@@ -43,7 +46,8 @@ interface User {
   image: string | null
   createdAt: Date
   updatedAt: Date
-  role?: string
+  role?: string | string[]
+  accountStatus?: string | null
 }
 
 interface UserFormData {
@@ -51,10 +55,46 @@ interface UserFormData {
   email: string
   password: string
   role: string
+  accountStatus: string
+}
+
+const normalizeRole = (role: User["role"]) => {
+  if (Array.isArray(role)) {
+    return role[0] || "user"
+  }
+  return role || "user"
+}
+
+const normalizeStatus = (status?: string | null) => status || "pending"
+
+const getStatusBadgeVariant = (status?: string | null) => {
+  switch (status) {
+    case "approved":
+      return "default" as const
+    case "suspended":
+      return "destructive" as const
+    case "pending":
+    default:
+      return "outline" as const
+  }
+}
+
+const formatStatusLabel = (status?: string | null) => {
+  if (!status) return "Pending"
+  return status.charAt(0).toUpperCase() + status.slice(1)
+}
+
+const hasAdminRole = (role: User["role"] | undefined) => {
+  if (!role) return false
+  if (Array.isArray(role)) {
+    return role.includes("admin")
+  }
+  return role === "admin"
 }
 
 export default function AdminPage() {
   const { data: session } = useSession()
+  const isAdmin = hasAdminRole(session?.user?.role as string | string[] | undefined)
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
@@ -67,6 +107,7 @@ export default function AdminPage() {
     email: "",
     password: "",
     role: "user",
+    accountStatus: "pending",
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -84,14 +125,15 @@ export default function AdminPage() {
         },
       })
 
-      // Handle Better Auth response structure
       if (response) {
         const responseData = response as any
-        if (responseData.data?.users) {
-          setUsers(responseData.data.users as User[])
-        } else if (responseData.users) {
-          setUsers(responseData.users as User[])
-        }
+        const rawUsers: any[] = responseData.data?.users || responseData.users || []
+        const normalizedUsers: User[] = rawUsers.map((user) => ({
+          ...user,
+          role: normalizeRole(user.role),
+          accountStatus: normalizeStatus(user.accountStatus ?? user.account_status),
+        }))
+        setUsers(normalizedUsers)
       }
     } catch (error) {
       console.error("Error fetching users:", error)
@@ -111,6 +153,11 @@ export default function AdminPage() {
       return
     }
 
+    if (!STATUS_OPTIONS.includes(formData.accountStatus as (typeof STATUS_OPTIONS)[number])) {
+      toast.error("Select a valid account status")
+      return
+    }
+
     try {
       setIsSubmitting(true)
       const roleValue: "user" | "admin" | ("user" | "admin")[] = formData.role === "admin" ? "admin" : "user"
@@ -119,12 +166,15 @@ export default function AdminPage() {
         password: formData.password,
         name: formData.name,
         role: roleValue,
+        data: {
+          accountStatus: formData.accountStatus,
+        },
       })
 
       if (response?.data) {
         toast.success("User created successfully")
         setIsCreateDialogOpen(false)
-        setFormData({ name: "", email: "", password: "", role: "user" })
+        setFormData({ name: "", email: "", password: "", role: "user", accountStatus: "pending" })
         fetchUsers()
       } else {
         toast.error("Failed to create user")
@@ -191,6 +241,7 @@ export default function AdminPage() {
             userId: selectedUser.id,
             name: formData.name,
             email: formData.email,
+            accountStatus: formData.accountStatus,
           }),
         })
 
@@ -206,7 +257,7 @@ export default function AdminPage() {
       toast.success("User updated successfully")
       setIsEditDialogOpen(false)
       setSelectedUser(null)
-      setFormData({ name: "", email: "", password: "", role: "user" })
+      setFormData({ name: "", email: "", password: "", role: "user", accountStatus: "pending" })
       fetchUsers()
     } catch (error: any) {
       console.error("Error updating user:", error)
@@ -247,7 +298,8 @@ export default function AdminPage() {
       name: user.name || "",
       email: user.email,
       password: "",
-      role: user.role || "user",
+      role: normalizeRole(user.role),
+      accountStatus: normalizeStatus(user.accountStatus),
     })
     setIsEditDialogOpen(true)
   }
@@ -255,12 +307,6 @@ export default function AdminPage() {
   const openDeleteDialog = (user: User) => {
     setSelectedUser(user)
     setIsDeleteDialogOpen(true)
-  }
-
-  const getRoleBadgeVariant = (role?: string) => {
-    if (!role) return "secondary"
-    if (role.includes("admin")) return "default"
-    return "outline"
   }
 
   const handleRoleChange = async (userId: string, newRole: string) => {
@@ -288,6 +334,31 @@ export default function AdminPage() {
     }
   }
 
+  const handleStatusChange = async (userId: string, newStatus: string) => {
+    try {
+      const response = await fetch("/api/admin/update-user-status", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          userId,
+          status: newStatus,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error("Failed to update status")
+      }
+
+      toast.success("Status updated successfully")
+      fetchUsers()
+    } catch (error) {
+      console.error("Error updating status:", error)
+      toast.error("Failed to update status")
+    }
+  }
+
   const formatDate = (date: Date | string) => {
     return new Date(date).toLocaleDateString("en-US", {
       year: "numeric",
@@ -309,6 +380,19 @@ export default function AdminPage() {
     )
   }
 
+  if (!isAdmin) {
+    return (
+      <div className="container mx-auto px-4 py-16">
+        <Card>
+          <CardHeader>
+            <CardTitle>Insufficient Permissions</CardTitle>
+            <CardDescription>This area is restricted to administrators.</CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    )
+  }
+
   return (
     <div className="container mx-auto px-4 py-8 max-w-7xl">
       <div className="mb-8">
@@ -319,6 +403,8 @@ export default function AdminPage() {
               User Management
             </h1>
           </div>
+          <div className="flex items-center gap-2">
+           
           <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
             <DialogTrigger asChild>
               <Button>
@@ -378,6 +464,24 @@ export default function AdminPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="create-status">Account Status</Label>
+                  <Select
+                    value={formData.accountStatus}
+                    onValueChange={(value) => setFormData({ ...formData, accountStatus: value })}
+                  >
+                    <SelectTrigger id="create-status">
+                      <SelectValue placeholder="Select status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUS_OPTIONS.map((status) => (
+                        <SelectItem key={status} value={status}>
+                          {formatStatusLabel(status)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <DialogFooter>
                 <Button
@@ -400,6 +504,8 @@ export default function AdminPage() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
+          <AuthButton />
+          </div>
         </div>
 
         <Card>
@@ -477,7 +583,7 @@ export default function AdminPage() {
                           <TableCell>
                             <div className="flex items-center gap-2">
                               <Select
-                                value={user.role || "user"}
+                                value={normalizeRole(user.role)}
                                 onValueChange={(value) => handleRoleChange(user.id, value)}
                               >
                                 <SelectTrigger className="w-32 h-8">
@@ -491,9 +597,26 @@ export default function AdminPage() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="text-green-600 border-green-600">
-                              Active
-                            </Badge>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={getStatusBadgeVariant(user.accountStatus)}>
+                                {formatStatusLabel(user.accountStatus)}
+                              </Badge>
+                              <Select
+                                value={normalizeStatus(user.accountStatus)}
+                                onValueChange={(value) => handleStatusChange(user.id, value)}
+                              >
+                                <SelectTrigger className="w-36 h-8">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {STATUS_OPTIONS.map((status) => (
+                                    <SelectItem key={status} value={status}>
+                                      {formatStatusLabel(status)}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
                           </TableCell>
                           <TableCell>{formatDate(user.createdAt)}</TableCell>
                           <TableCell className="text-right">
@@ -577,6 +700,24 @@ export default function AdminPage() {
                 <SelectContent>
                   <SelectItem value="user">User</SelectItem>
                   <SelectItem value="admin">Admin</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-status">Account Status</Label>
+              <Select
+                value={formData.accountStatus}
+                onValueChange={(value) => setFormData({ ...formData, accountStatus: value })}
+              >
+                <SelectTrigger id="edit-status">
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_OPTIONS.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {formatStatusLabel(status)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

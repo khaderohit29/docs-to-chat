@@ -1,7 +1,6 @@
 "use client"
-import { Asterisk, MoreHorizontal, Menu, ChevronDown, FilterIcon, Filter, FileText, X } from "lucide-react"
+import { Menu, FilterIcon, Filter, FileText, X } from "lucide-react"
 import { useState } from "react"
-import { ThemeToggle } from "@/components/theme/theme-toggle"
 import { Button } from "../ui/button"
 import FilterDialog from "./FilterDialog"
 import { useGetAllDocuments } from "@/lib/hooks/api"
@@ -12,6 +11,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import AuthButton from "../auth/auth-button"
 
 interface DocumentDetails {
   id: string;
@@ -83,7 +83,7 @@ export default function Header({
 
   
       <div className="ml-auto flex items-center gap-2">
-        <ThemeToggle />
+       <AuthButton />
         {currentFilters && currentFilters.length > 0 ? (
           <div className="flex items-center gap-2">
             <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>

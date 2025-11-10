@@ -2,6 +2,8 @@ import { auth } from "@/auth";
 import { pool } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
+const VALID_STATUSES = ["pending", "approved", "suspended"] as const;
+
 export async function POST(request: NextRequest) {
   try {
     // Check if user is authenticated and has admin role
@@ -26,11 +28,23 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { userId, name, email } = body;
+    const { userId, name, email, accountStatus } = body as {
+      userId?: string;
+      name?: string;
+      email?: string;
+      accountStatus?: string;
+    };
 
     if (!userId) {
       return NextResponse.json(
         { error: "User ID is required" },
+        { status: 400 }
+      );
+    }
+
+    if (accountStatus && !VALID_STATUSES.includes(accountStatus as (typeof VALID_STATUSES)[number])) {
+      return NextResponse.json(
+        { error: `Invalid account status. Allowed values: ${VALID_STATUSES.join(", ")}` },
         { status: 400 }
       );
     }
@@ -57,6 +71,11 @@ export async function POST(request: NextRequest) {
       updateValues.push(email);
     }
 
+    if (accountStatus !== undefined) {
+      updateFields.push(`"accountStatus" = $${paramIndex++}`);
+      updateValues.push(accountStatus);
+    }
+
     if (updateFields.length === 0) {
       return NextResponse.json(
         { error: "No fields to update" },
@@ -64,14 +83,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    updateFields.push(`updated_at = NOW()`);
+    updateFields.push(`"updatedAt" = NOW()`);
     updateValues.push(userId);
 
     const query = `
       UPDATE "user"
       SET ${updateFields.join(", ")}
       WHERE id = $${paramIndex}
-      RETURNING id, name, email, role, created_at, updated_at
+      RETURNING id, name, email, role, "accountStatus", created_at, updated_at
     `;
 
     const result = await pool.query(query, updateValues);

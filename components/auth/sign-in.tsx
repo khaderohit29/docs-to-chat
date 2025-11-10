@@ -10,12 +10,24 @@ import { Loader2, Key } from "lucide-react";
 import { signIn } from "@/lib/auth-client";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 
 export default function SignIn() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+
+  const getSafeRedirect = () => {
+    const redirectParam = searchParams.get("redirect");
+    if (!redirectParam || !redirectParam.startsWith("/")) {
+      return "/";
+    }
+    return redirectParam;
+  };
 
   return (
     <Card className="max-w-md">
@@ -79,6 +91,7 @@ export default function SignIn() {
               className="w-full"
               disabled={loading}
               onClick={async () => {
+                const redirectTo = getSafeRedirect();
                 await signIn.email(
                 {
                     email,
@@ -90,6 +103,21 @@ export default function SignIn() {
                   },
                   onResponse: (ctx) => {
                     setLoading(false);
+                  },
+                  onError: (ctx) => {
+                    toast.error(ctx.error.message);
+                  },
+                  onSuccess: (ctx) => {
+                    const status =
+                      ctx.data?.user?.accountStatus ??
+                      ctx.data?.session?.user?.accountStatus ??
+                      "pending";
+                    if (status !== "approved") {
+                      toast.info("Your account is awaiting approval from an administrator.");
+                      router.replace("/verification-pending");
+                      return;
+                    }
+                    router.replace(redirectTo);
                   },
                 },
                 );
@@ -119,7 +147,7 @@ export default function SignIn() {
                     await signIn.social(
                     {
                       provider: "google",
-                      callbackURL: "/"
+                      callbackURL: getSafeRedirect()
                     },
                     {
                       onRequest: (ctx) => {
@@ -150,7 +178,7 @@ export default function SignIn() {
                     await signIn.social(
                     {
                       provider: "github",
-                      callbackURL: "/"
+                      callbackURL: getSafeRedirect()
                     },
                     {
                       onRequest: (ctx) => {
