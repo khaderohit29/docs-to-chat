@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -31,24 +31,22 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { authClient, useSession } from "@/lib/auth-client"
+import { useSession } from "@/lib/auth-client"
 import { Search, Plus, Edit2, Trash2, Users, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import AuthButton from "@/components/auth/auth-button"
+import {
+  useUsers,
+  useCreateUser,
+  useUpdateUser,
+  useUpdateUserRole,
+  useUpdateUserStatus,
+  useDeleteUser,
+  useUpdateUserPassword,
+  type User,
+} from "@/lib/hooks/api"
 
 const STATUS_OPTIONS = ["pending", "approved", "suspended"] as const
-
-interface User {
-  id: string
-  name: string | null
-  email: string
-  emailVerified: boolean
-  image: string | null
-  createdAt: Date
-  updatedAt: Date
-  role?: string | string[]
-  accountStatus?: string | null
-}
 
 interface UserFormData {
   name: string
@@ -95,8 +93,6 @@ const hasAdminRole = (role: User["role"] | undefined) => {
 export default function AdminPage() {
   const { data: session } = useSession()
   const isAdmin = hasAdminRole(session?.user?.role as string | string[] | undefined)
-  const [users, setUsers] = useState<User[]>([])
-  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
@@ -109,43 +105,33 @@ export default function AdminPage() {
     role: "user",
     accountStatus: "pending",
   })
-  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const fetchUsers = useCallback(async () => {
-    try {
-      setLoading(true)
-      const response = await authClient.admin.listUsers({
-        query: {
-          searchValue: searchQuery || undefined,
-          searchField: "email" as const,
-          searchOperator: "contains" as const,
-          limit: 100,
-          sortBy: "createdAt",
-          sortDirection: "desc" as const,
-        },
-      })
+  // TanStack Query hooks
+  const { data: usersResponse, isLoading: loading, error: usersError } = useUsers(
+    searchQuery || undefined
+  )
+  const createUserMutation = useCreateUser()
+  const updateUserMutation = useUpdateUser()
+  const updateUserRoleMutation = useUpdateUserRole()
+  const updateUserStatusMutation = useUpdateUserStatus()
+  const deleteUserMutation = useDeleteUser()
+  const updateUserPasswordMutation = useUpdateUserPassword()
 
-      if (response) {
-        const responseData = response as any
-        const rawUsers: any[] = responseData.data?.users || responseData.users || []
-        const normalizedUsers: User[] = rawUsers.map((user) => ({
-          ...user,
-          role: normalizeRole(user.role),
-          accountStatus: normalizeStatus(user.accountStatus ?? user.account_status),
-        }))
-        setUsers(normalizedUsers)
-      }
-    } catch (error) {
-      console.error("Error fetching users:", error)
-      toast.error("Failed to load users")
-    } finally {
-      setLoading(false)
-    }
-  }, [searchQuery])
+  // Normalize users data
+  const rawUsers: any[] = usersResponse?.data?.users || usersResponse?.users || []
+  const users: User[] = rawUsers.map((user) => ({
+    ...user,
+    role: normalizeRole(user.role),
+    accountStatus: normalizeStatus(user.accountStatus ?? user.account_status),
+  }))
 
+  // Handle errors
   useEffect(() => {
-    fetchUsers()
-  }, [fetchUsers])
+    if (usersError) {
+      console.error("Error fetching users:", usersError)
+      toast.error("Failed to load users")
+    }
+  }, [usersError])
 
   const handleCreateUser = async () => {
     if (!formData.email || !formData.password || !formData.name) {
@@ -158,10 +144,10 @@ export default function AdminPage() {
       return
     }
 
-    try {
-      setIsSubmitting(true)
-      const roleValue: "user" | "admin" | ("user" | "admin")[] = formData.role === "admin" ? "admin" : "user"
-      const response = await authClient.admin.createUser({
+    const roleValue: "user" | "admin" | ("user" | "admin")[] = formData.role === "admin" ? "admin" : "user"
+    
+    createUserMutation.mutate(
+      {
         email: formData.email,
         password: formData.password,
         name: formData.name,
@@ -169,22 +155,19 @@ export default function AdminPage() {
         data: {
           accountStatus: formData.accountStatus,
         },
-      })
-
-      if (response?.data) {
-        toast.success("User created successfully")
-        setIsCreateDialogOpen(false)
-        setFormData({ name: "", email: "", password: "", role: "user", accountStatus: "pending" })
-        fetchUsers()
-      } else {
-        toast.error("Failed to create user")
+      },
+      {
+        onSuccess: () => {
+          toast.success("User created successfully")
+          setIsCreateDialogOpen(false)
+          setFormData({ name: "", email: "", password: "", role: "user", accountStatus: "pending" })
+        },
+        onError: (error) => {
+          console.error("Error creating user:", error)
+          toast.error(error?.message || "Failed to create user")
+        },
       }
-    } catch (error: any) {
-      console.error("Error creating user:", error)
-      toast.error(error?.message || "Failed to create user")
-    } finally {
-      setIsSubmitting(false)
-    }
+    )
   }
 
   const handleEditUser = async () => {
@@ -194,102 +177,54 @@ export default function AdminPage() {
     }
 
     try {
-      setIsSubmitting(true)
-      
       // Update password if provided
       if (formData.password) {
-        await authClient.admin.setUserPassword({
+        await updateUserPasswordMutation.mutateAsync({
           userId: selectedUser.id,
           newPassword: formData.password,
         })
       }
 
       // Update role if changed
-      if (formData.role !== selectedUser.role) {
-        try {
-          const response = await fetch("/api/admin/update-user-role", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              userId: selectedUser.id,
-              role: formData.role,
-            }),
-          })
-
-          if (!response.ok) {
-            throw new Error("Failed to update role")
-          }
-        } catch (error) {
-          console.error("Error updating role:", error)
-          toast.error("Failed to update user role")
-          return
-        }
-      }
-
-      // Update basic user info via Better Auth API
-      // Note: Better Auth doesn't have a direct admin update endpoint
-      // This might require a custom API route or direct database update
-      try {
-        const response = await fetch("/api/admin/update-user", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            userId: selectedUser.id,
-            name: formData.name,
-            email: formData.email,
-            accountStatus: formData.accountStatus,
-          }),
+      if (formData.role !== normalizeRole(selectedUser.role)) {
+        await updateUserRoleMutation.mutateAsync({
+          userId: selectedUser.id,
+          role: formData.role,
         })
-
-        if (!response.ok) {
-          throw new Error("Failed to update user")
-        }
-      } catch (error) {
-        console.error("Error updating user info:", error)
-        toast.error("Failed to update user information")
-        return
       }
+
+      // Update basic user info
+      await updateUserMutation.mutateAsync({
+        userId: selectedUser.id,
+        name: formData.name,
+        email: formData.email,
+        accountStatus: formData.accountStatus,
+      })
 
       toast.success("User updated successfully")
       setIsEditDialogOpen(false)
       setSelectedUser(null)
       setFormData({ name: "", email: "", password: "", role: "user", accountStatus: "pending" })
-      fetchUsers()
     } catch (error: any) {
       console.error("Error updating user:", error)
       toast.error(error?.message || "Failed to update user")
-    } finally {
-      setIsSubmitting(false)
     }
   }
 
-  const handleDeleteUser = async () => {
+  const handleDeleteUser = () => {
     if (!selectedUser) return
 
-    try {
-      setIsSubmitting(true)
-      const response = await authClient.admin.removeUser({
-        userId: selectedUser.id,
-      })
-
-      if (response?.data) {
+    deleteUserMutation.mutate(selectedUser.id, {
+      onSuccess: () => {
         toast.success("User deleted successfully")
         setIsDeleteDialogOpen(false)
         setSelectedUser(null)
-        fetchUsers()
-      } else {
-        toast.error("Failed to delete user")
-      }
-    } catch (error: any) {
-      console.error("Error deleting user:", error)
-      toast.error(error?.message || "Failed to delete user")
-    } finally {
-      setIsSubmitting(false)
-    }
+      },
+      onError: (error) => {
+        console.error("Error deleting user:", error)
+        toast.error(error?.message || "Failed to delete user")
+      },
+    })
   }
 
   const openEditDialog = (user: User) => {
@@ -310,53 +245,33 @@ export default function AdminPage() {
   }
 
   const handleRoleChange = async (userId: string, newRole: string) => {
-    try {
-      const response = await fetch("/api/admin/update-user-role", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+    updateUserRoleMutation.mutate(
+      { userId, role: newRole },
+      {
+        onSuccess: () => {
+          toast.success("Role updated successfully")
         },
-        body: JSON.stringify({
-          userId,
-          role: newRole,
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error("Failed to update role")
+        onError: (error) => {
+          console.error("Error updating role:", error)
+          toast.error("Failed to update role")
+        },
       }
-
-      toast.success("Role updated successfully")
-      fetchUsers()
-    } catch (error) {
-      console.error("Error updating role:", error)
-      toast.error("Failed to update role")
-    }
+    )
   }
 
   const handleStatusChange = async (userId: string, newStatus: string) => {
-    try {
-      const response = await fetch("/api/admin/update-user-status", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+    updateUserStatusMutation.mutate(
+      { userId, status: newStatus },
+      {
+        onSuccess: () => {
+          toast.success("Status updated successfully")
         },
-        body: JSON.stringify({
-          userId,
-          status: newStatus,
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error("Failed to update status")
+        onError: (error) => {
+          console.error("Error updating status:", error)
+          toast.error("Failed to update status")
+        },
       }
-
-      toast.success("Status updated successfully")
-      fetchUsers()
-    } catch (error) {
-      console.error("Error updating status:", error)
-      toast.error("Failed to update status")
-    }
+    )
   }
 
   const formatDate = (date: Date | string) => {
@@ -449,6 +364,7 @@ export default function AdminPage() {
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   />
                 </div>
+                <div className="flex items-center gap-2">
                 <div className="grid gap-2">
                   <Label htmlFor="create-role">Role</Label>
                   <Select
@@ -482,17 +398,18 @@ export default function AdminPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                </div>
               </div>
               <DialogFooter>
                 <Button
                   variant="outline"
                   onClick={() => setIsCreateDialogOpen(false)}
-                  disabled={isSubmitting}
+                  disabled={createUserMutation.isPending}
                 >
                   Cancel
                 </Button>
-                <Button onClick={handleCreateUser} disabled={isSubmitting}>
-                  {isSubmitting ? (
+                <Button onClick={handleCreateUser} disabled={createUserMutation.isPending}>
+                  {createUserMutation.isPending ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                       Creating...
@@ -726,12 +643,25 @@ export default function AdminPage() {
             <Button
               variant="outline"
               onClick={() => setIsEditDialogOpen(false)}
-              disabled={isSubmitting}
+              disabled={
+                updateUserMutation.isPending ||
+                updateUserRoleMutation.isPending ||
+                updateUserPasswordMutation.isPending
+              }
             >
               Cancel
             </Button>
-            <Button onClick={handleEditUser} disabled={isSubmitting}>
-              {isSubmitting ? (
+            <Button
+              onClick={handleEditUser}
+              disabled={
+                updateUserMutation.isPending ||
+                updateUserRoleMutation.isPending ||
+                updateUserPasswordMutation.isPending
+              }
+            >
+              {updateUserMutation.isPending ||
+              updateUserRoleMutation.isPending ||
+              updateUserPasswordMutation.isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                   Updating...
@@ -765,16 +695,16 @@ export default function AdminPage() {
             <Button
               variant="outline"
               onClick={() => setIsDeleteDialogOpen(false)}
-              disabled={isSubmitting}
+              disabled={deleteUserMutation.isPending}
             >
               Cancel
             </Button>
             <Button
               variant="destructive"
               onClick={handleDeleteUser}
-              disabled={isSubmitting}
+              disabled={deleteUserMutation.isPending}
             >
-              {isSubmitting ? (
+              {deleteUserMutation.isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                   Deleting...

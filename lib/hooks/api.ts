@@ -54,6 +54,8 @@ export const queryKeys = {
   metadataOptionsByCategory: (category: string) => ['metadata-options', category] as const,
   health: ['health'] as const,
   search: ['search'] as const,
+  users: ['admin', 'users'] as const,
+  usersWithSearch: (searchQuery: string) => ['admin', 'users', searchQuery] as const,
 } as const
 
 // ============================================================================
@@ -351,6 +353,225 @@ export function useGetAllDocuments() {
     },
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 5 * 60 * 1000, // 5 minutes
+  })
+}
+
+// ============================================================================
+// ADMIN HOOKS
+// ============================================================================
+
+export interface User {
+  id: string
+  name: string | null
+  email: string
+  emailVerified: boolean
+  image: string | null
+  createdAt: Date
+  updatedAt: Date
+  role?: string | string[]
+  accountStatus?: string | null
+}
+
+export interface UsersResponse {
+  data?: {
+    users?: User[]
+  }
+  users?: User[]
+}
+
+export interface CreateUserRequest {
+  email: string
+  password: string
+  name: string
+  role: "user" | "admin" | ("user" | "admin")[]
+  data?: {
+    accountStatus?: string
+  }
+}
+
+export interface UpdateUserRequest {
+  userId: string
+  name?: string
+  email?: string
+  accountStatus?: string
+}
+
+export interface UpdateUserRoleRequest {
+  userId: string
+  role: string
+}
+
+export interface UpdateUserStatusRequest {
+  userId: string
+  status: string
+}
+
+export interface UpdateUserResponse {
+  success: boolean
+  user?: User
+  error?: string
+}
+
+/**
+ * Hook to fetch users with optional search
+ */
+export function useUsers(searchQuery?: string) {
+  return useQuery<UsersResponse, Error>({
+    queryKey: searchQuery ? queryKeys.usersWithSearch(searchQuery) : queryKeys.users,
+    queryFn: async () => {
+      // Use Better Auth admin client for listing users
+      const { authClient } = await import('@/lib/auth-client')
+      const response = await authClient.admin.listUsers({
+        query: {
+          searchValue: searchQuery || undefined,
+          searchField: "email" as const,
+          searchOperator: "contains" as const,
+          limit: 100,
+          sortBy: "createdAt",
+          sortDirection: "desc" as const,
+        },
+      })
+      return response as UsersResponse
+    },
+    staleTime: 30 * 1000, // 30 seconds
+    gcTime: 2 * 60 * 1000, // 2 minutes
+  })
+}
+
+/**
+ * Hook to create a new user
+ */
+export function useCreateUser() {
+  const queryClient = useQueryClient()
+
+  return useMutation<any, Error, CreateUserRequest>({
+    mutationFn: async (request) => {
+      const { authClient } = await import('@/lib/auth-client')
+      const response = await authClient.admin.createUser(request)
+      
+      if (response?.data) {
+        return response.data
+      }
+      throw new Error('Failed to create user')
+    },
+    onSuccess: () => {
+      // Invalidate users queries to refetch
+      queryClient.invalidateQueries({ queryKey: queryKeys.users })
+    },
+  })
+}
+
+/**
+ * Hook to update user information
+ */
+export function useUpdateUser() {
+  const queryClient = useQueryClient()
+
+  return useMutation<UpdateUserResponse, Error, UpdateUserRequest>({
+    mutationFn: async (request) => {
+      const response = await authorizedFetch('/api/admin/update-user', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(request),
+      })
+
+      return handleApiResponse<UpdateUserResponse>(response, 'Failed to update user')
+    },
+    onSuccess: () => {
+      // Invalidate users queries to refetch
+      queryClient.invalidateQueries({ queryKey: queryKeys.users })
+    },
+  })
+}
+
+/**
+ * Hook to update user role
+ */
+export function useUpdateUserRole() {
+  const queryClient = useQueryClient()
+
+  return useMutation<UpdateUserResponse, Error, UpdateUserRoleRequest>({
+    mutationFn: async (request) => {
+      const response = await authorizedFetch('/api/admin/update-user-role', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(request),
+      })
+
+      return handleApiResponse<UpdateUserResponse>(response, 'Failed to update user role')
+    },
+    onSuccess: () => {
+      // Invalidate users queries to refetch
+      queryClient.invalidateQueries({ queryKey: queryKeys.users })
+    },
+  })
+}
+
+/**
+ * Hook to update user status
+ */
+export function useUpdateUserStatus() {
+  const queryClient = useQueryClient()
+
+  return useMutation<UpdateUserResponse, Error, UpdateUserStatusRequest>({
+    mutationFn: async (request) => {
+      const response = await authorizedFetch('/api/admin/update-user-status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userId: request.userId,
+          status: request.status,
+        }),
+      })
+
+      return handleApiResponse<UpdateUserResponse>(response, 'Failed to update user status')
+    },
+    onSuccess: () => {
+      // Invalidate users queries to refetch
+      queryClient.invalidateQueries({ queryKey: queryKeys.users })
+    },
+  })
+}
+
+/**
+ * Hook to delete a user
+ */
+export function useDeleteUser() {
+  const queryClient = useQueryClient()
+
+  return useMutation<any, Error, string>({
+    mutationFn: async (userId) => {
+      const { authClient } = await import('@/lib/auth-client')
+      const response = await authClient.admin.removeUser({ userId })
+      
+      // Return the response as-is, Better Auth handles the response structure
+      return response as any
+    },
+    onSuccess: () => {
+      // Invalidate users queries to refetch
+      queryClient.invalidateQueries({ queryKey: queryKeys.users })
+    },
+  })
+}
+
+/**
+ * Hook to update user password
+ */
+export function useUpdateUserPassword() {
+  return useMutation<void, Error, { userId: string; newPassword: string }>({
+    mutationFn: async ({ userId, newPassword }) => {
+      const { authClient } = await import('@/lib/auth-client')
+      await authClient.admin.setUserPassword({
+        userId,
+        newPassword,
+      })
+    },
   })
 }
 

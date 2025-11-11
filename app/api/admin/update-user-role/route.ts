@@ -54,9 +54,9 @@ export async function POST(request: NextRequest) {
 
     const query = `
       UPDATE "user"
-      SET role = $1, updated_at = NOW()
+      SET role = $1, "updatedAt" = NOW()
       WHERE id = $2
-      RETURNING id, name, email, role, created_at, updated_at
+      RETURNING id, name, email, role, "createdAt", "updatedAt"
     `;
 
     const result = await pool.query(query, [role, userId]);

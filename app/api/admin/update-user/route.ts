@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
       UPDATE "user"
       SET ${updateFields.join(", ")}
       WHERE id = $${paramIndex}
-      RETURNING id, name, email, role, "accountStatus", created_at, updated_at
+      RETURNING id, name, email, role, "accountStatus", "createdAt", "updatedAt"
     `;
 
     const result = await pool.query(query, updateValues);
