@@ -7,3 +7,14 @@ export function cn(...inputs: ClassValue[]) {
 
 // Simple sleep helper useful in hooks/UI
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Format date for display
+export function formatDate(date: Date | string) {
+  return new Date(date).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}

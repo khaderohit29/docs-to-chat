@@ -56,6 +56,7 @@ export const queryKeys = {
   search: ['search'] as const,
   users: ['admin', 'users'] as const,
   usersWithSearch: (searchQuery: string) => ['admin', 'users', searchQuery] as const,
+  documents: ['documents'] as const,
 } as const
 
 // ============================================================================
@@ -571,6 +572,126 @@ export function useUpdateUserPassword() {
         userId,
         newPassword,
       })
+    },
+  })
+}
+
+// ============================================================================
+// DOCUMENT MANAGEMENT HOOKS
+// ============================================================================
+
+export interface Document {
+  id: string
+  file_name: string
+  file_type: string | null
+  file_size: number | null
+  anonymized_title: string | null
+  status: string
+  created_at: string
+  updated_at: string
+  year_of_study: string | null
+  study_region: string | null
+  client_categories: string[]
+  study_types: string[]
+  research_methodologies: string[]
+  consumer_segments: string[]
+  miscellaneous_tags: string[]
+  document_description: string | null
+  total_chunks: number
+  created_by: string | null
+  creator_name: string | null
+  creator_email: string | null
+}
+
+export interface DocumentsResponse {
+  success: boolean
+  documents: Document[]
+  total: number
+}
+
+export interface UpdateDocumentRequest {
+  documentId: string
+  anonymized_title?: string | null
+  year_of_study?: string | null
+  study_region?: string | null
+  client_categories?: string[]
+  study_types?: string[]
+  research_methodologies?: string[]
+  consumer_segments?: string[]
+  miscellaneous_tags?: string[]
+  document_description?: string | null
+}
+
+export interface UpdateDocumentResponse {
+  success: boolean
+  document: Document
+}
+
+/**
+ * Hook to fetch all documents
+ */
+export function useDocuments() {
+  return useQuery<DocumentsResponse, Error>({
+    queryKey: queryKeys.documents,
+    queryFn: async () => {
+      // Use regular fetch for Next.js API routes (cookies are sent automatically)
+      const response = await fetch('/api/documents', {
+        credentials: 'include',
+      })
+      return handleApiResponse<DocumentsResponse>(response, 'Failed to fetch documents')
+    },
+    staleTime: 30 * 1000, // 30 seconds
+    gcTime: 2 * 60 * 1000, // 2 minutes
+  })
+}
+
+/**
+ * Hook to update document metadata
+ */
+export function useUpdateDocument() {
+  const queryClient = useQueryClient()
+
+  return useMutation<UpdateDocumentResponse, Error, UpdateDocumentRequest>({
+    mutationFn: async (request) => {
+      const { documentId, ...updateData } = request
+      // Use regular fetch for Next.js API routes (cookies are sent automatically)
+      const response = await fetch(`/api/documents/${documentId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(updateData),
+      })
+
+      return handleApiResponse<UpdateDocumentResponse>(response, 'Failed to update document')
+    },
+    onSuccess: () => {
+      // Invalidate documents queries to refetch
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents })
+    },
+  })
+}
+
+/**
+ * Hook to delete a document
+ */
+export function useDeleteDocument() {
+  const queryClient = useQueryClient()
+
+  return useMutation<{ success: boolean; message: string }, Error, string>({
+    mutationFn: async (documentId) => {
+      // Use regular fetch for Next.js API routes (cookies are sent automatically)
+      const response = await fetch(`/api/documents/${documentId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+
+      return handleApiResponse<{ success: boolean; message: string }>(response, 'Failed to delete document')
+    },
+    onSuccess: () => {
+      // Invalidate documents queries to refetch
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents })
     },
   })
 }
