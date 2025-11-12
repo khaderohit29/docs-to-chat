@@ -591,6 +591,7 @@ export interface Document {
   updated_at: string
   year_of_study: string | null
   study_region: string | null
+  company_name: string | null
   client_categories: string[]
   study_types: string[]
   research_methodologies: string[]
@@ -614,6 +615,7 @@ export interface UpdateDocumentRequest {
   anonymized_title?: string | null
   year_of_study?: string | null
   study_region?: string | null
+  company_name?: string | null
   client_categories?: string[]
   study_types?: string[]
   research_methodologies?: string[]

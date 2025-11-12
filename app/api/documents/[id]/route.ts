@@ -29,6 +29,7 @@ export async function PATCH(
       anonymized_title,
       year_of_study,
       study_region,
+      company_name,
       client_categories,
       study_types,
       research_methodologies,
@@ -72,6 +73,10 @@ export async function PATCH(
 
     if (study_region !== undefined) {
       updateData.studyRegion = study_region;
+    }
+
+    if (company_name !== undefined) {
+      updateData.companyName = company_name;
     }
 
     if (client_categories !== undefined) {
@@ -133,6 +138,7 @@ export async function PATCH(
       updated_at: updatedDoc.updatedAt,
       year_of_study: updatedDoc.yearOfStudy,
       study_region: updatedDoc.studyRegion,
+      company_name: updatedDoc.companyName,
       client_categories: updatedDoc.clientCategories,
       study_types: updatedDoc.studyTypes,
       research_methodologies: updatedDoc.researchMethodologies,

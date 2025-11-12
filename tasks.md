@@ -3,6 +3,7 @@
 3. add complete document in context for small docments on combinantion of documents
 4. memory to chat for tasks such as summerization
 5. email password login
+6. Hitory to the admin as well as to the users
 
 Today:
 history of the documents to the admin as well as the user who have uploaded it
