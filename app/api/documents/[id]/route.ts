@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await auth.api.getSession({
@@ -23,7 +23,8 @@ export async function PATCH(
     const userId = session.user.id;
     const isAdmin = userRole && (Array.isArray(userRole) ? userRole.includes("admin") : userRole === "admin");
 
-    const documentId = params.id;
+    const { id } = await params;
+    const documentId = id;
     const body = await request.json();
     const {
       anonymized_title,
@@ -164,7 +165,7 @@ export async function PATCH(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await auth.api.getSession({
@@ -182,7 +183,8 @@ export async function DELETE(
     const userId = session.user.id;
     const isAdmin = userRole && (Array.isArray(userRole) ? userRole.includes("admin") : userRole === "admin");
 
-    const documentId = params.id;
+    const { id } = await params;
+    const documentId = id;
 
     // First, check if document exists and user has permission
     const existingDoc = await db
