@@ -218,18 +218,7 @@ export default function SignIn() {
                 Sign up
               </Link>
             </p>
-            <p className="text-center text-xs text-neutral-500">
-             built with{" "}
-              <Link
-                href="https://better-auth.com"
-                className="underline"
-                target="_blank"
-              >
-                <span className="dark:text-white/70 cursor-pointer">
-									better-auth.
-								</span>
-              </Link>
-            </p>
+           
           </div>
         </CardFooter>
     </Card>
