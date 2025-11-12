@@ -2,3 +2,9 @@
 2. protect the website with login
 3. add complete document in context for small docments on combinantion of documents
 4. memory to chat for tasks such as summerization
+
+
+Today:
+history of the documents to the admin as well as the user who have uploaded it
+chat with specific document if token is in the limit
+maintaining memory for atleast past 3 converstation with a notification of whats in context

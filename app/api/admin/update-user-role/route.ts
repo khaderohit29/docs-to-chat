@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
-import { pool } from "@/lib/db";
+import { db, user } from "@/lib/db";
+import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(request: NextRequest) {
@@ -44,24 +45,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Update user role in database
-    if (!pool) {
-      return NextResponse.json(
-        { error: "Database connection not available" },
-        { status: 500 }
-      );
-    }
+    // Update user role
+    const result = await db
+      .update(user)
+      .set({ role, updatedAt: new Date() })
+      .where(eq(user.id, userId))
+      .returning();
 
-    const query = `
-      UPDATE "user"
-      SET role = $1, "updatedAt" = NOW()
-      WHERE id = $2
-      RETURNING id, name, email, role, "createdAt", "updatedAt"
-    `;
-
-    const result = await pool.query(query, [role, userId]);
-
-    if (result.rows.length === 0) {
+    if (result.length === 0) {
       return NextResponse.json(
         { error: "User not found" },
         { status: 404 }
@@ -70,7 +61,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      user: result.rows[0],
+      user: result[0],
     });
   } catch (error: any) {
     console.error("Error updating user role:", error);

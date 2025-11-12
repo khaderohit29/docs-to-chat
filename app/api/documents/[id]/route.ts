@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
-import { pool } from "@/lib/db";
+import { db, documents } from "@/lib/db";
+import { eq, and, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function PATCH(
@@ -36,106 +37,115 @@ export async function PATCH(
       document_description,
     } = body;
 
-    if (!pool) {
-      return NextResponse.json(
-        { error: "Database connection not available" },
-        { status: 500 }
-      );
-    }
-
     // First, check if document exists and user has permission
-    const checkQuery = `SELECT created_by FROM documents WHERE id = $1`;
-    const checkResult = await pool.query(checkQuery, [documentId]);
+    const existingDoc = await db
+      .select({ createdBy: documents.createdBy })
+      .from(documents)
+      .where(eq(documents.id, documentId))
+      .limit(1);
 
-    if (checkResult.rows.length === 0) {
+    if (existingDoc.length === 0) {
       return NextResponse.json(
         { error: "Document not found" },
         { status: 404 }
       );
     }
 
-    const document = checkResult.rows[0];
-
     // Check permissions: admin or document creator
-    if (!isAdmin && document.created_by !== userId) {
+    if (!isAdmin && existingDoc[0].createdBy !== userId) {
       return NextResponse.json(
         { error: "Forbidden: You can only edit your own documents" },
         { status: 403 }
       );
     }
 
-    // Build update query
-    const updateFields: string[] = [];
-    const updateValues: any[] = [];
-    let paramIndex = 1;
+    // Build update object with only defined fields
+    const updateData: any = { updatedAt: new Date() };
 
     if (anonymized_title !== undefined) {
-      updateFields.push(`anonymized_title = $${paramIndex++}`);
-      updateValues.push(anonymized_title);
+      updateData.anonymizedTitle = anonymized_title;
     }
 
     if (year_of_study !== undefined) {
-      updateFields.push(`year_of_study = $${paramIndex++}`);
-      updateValues.push(year_of_study);
+      updateData.yearOfStudy = year_of_study;
     }
 
     if (study_region !== undefined) {
-      updateFields.push(`study_region = $${paramIndex++}`);
-      updateValues.push(study_region);
+      updateData.studyRegion = study_region;
     }
 
     if (client_categories !== undefined) {
-      updateFields.push(`client_categories = $${paramIndex++}`);
-      updateValues.push(Array.isArray(client_categories) ? client_categories : []);
+      updateData.clientCategories = Array.isArray(client_categories) ? client_categories : [];
     }
 
     if (study_types !== undefined) {
-      updateFields.push(`study_types = $${paramIndex++}`);
-      updateValues.push(Array.isArray(study_types) ? study_types : []);
+      updateData.studyTypes = Array.isArray(study_types) ? study_types : [];
     }
 
     if (research_methodologies !== undefined) {
-      updateFields.push(`research_methodologies = $${paramIndex++}`);
-      updateValues.push(Array.isArray(research_methodologies) ? research_methodologies : []);
+      updateData.researchMethodologies = Array.isArray(research_methodologies) ? research_methodologies : [];
     }
 
     if (consumer_segments !== undefined) {
-      updateFields.push(`consumer_segments = $${paramIndex++}`);
-      updateValues.push(Array.isArray(consumer_segments) ? consumer_segments : []);
+      updateData.consumerSegments = Array.isArray(consumer_segments) ? consumer_segments : [];
     }
 
     if (miscellaneous_tags !== undefined) {
-      updateFields.push(`miscellaneous_tags = $${paramIndex++}`);
-      updateValues.push(Array.isArray(miscellaneous_tags) ? miscellaneous_tags : []);
+      updateData.miscellaneousTags = Array.isArray(miscellaneous_tags) ? miscellaneous_tags : [];
     }
 
     if (document_description !== undefined) {
-      updateFields.push(`document_description = $${paramIndex++}`);
-      updateValues.push(document_description);
+      updateData.documentDescription = document_description;
     }
 
-    if (updateFields.length === 0) {
+    // Check if there are fields to update (besides updatedAt)
+    if (Object.keys(updateData).length === 1) {
       return NextResponse.json(
         { error: "No fields to update" },
         { status: 400 }
       );
     }
 
-    updateFields.push(`updated_at = NOW()`);
-    updateValues.push(documentId);
+    // Update document
+    const result = await db
+      .update(documents)
+      .set(updateData)
+      .where(eq(documents.id, documentId))
+      .returning();
 
-    const updateQuery = `
-      UPDATE documents
-      SET ${updateFields.join(", ")}
-      WHERE id = $${paramIndex}
-      RETURNING *
-    `;
+    if (result.length === 0) {
+      return NextResponse.json(
+        { error: "Failed to update document" },
+        { status: 500 }
+      );
+    }
 
-    const result = await pool.query(updateQuery, updateValues);
+    // Map to snake_case for backward compatibility with frontend
+    const updatedDoc = result[0];
+    const mappedDocument = {
+      id: updatedDoc.id,
+      file_name: updatedDoc.fileName,
+      file_type: updatedDoc.fileType,
+      file_size: updatedDoc.fileSize,
+      anonymized_title: updatedDoc.anonymizedTitle,
+      status: updatedDoc.status,
+      created_at: updatedDoc.createdAt,
+      updated_at: updatedDoc.updatedAt,
+      year_of_study: updatedDoc.yearOfStudy,
+      study_region: updatedDoc.studyRegion,
+      client_categories: updatedDoc.clientCategories,
+      study_types: updatedDoc.studyTypes,
+      research_methodologies: updatedDoc.researchMethodologies,
+      consumer_segments: updatedDoc.consumerSegments,
+      miscellaneous_tags: updatedDoc.miscellaneousTags,
+      document_description: updatedDoc.documentDescription,
+      total_chunks: updatedDoc.totalChunks,
+      created_by: updatedDoc.createdBy,
+    };
 
     return NextResponse.json({
       success: true,
-      document: result.rows[0],
+      document: mappedDocument,
     });
   } catch (error: any) {
     console.error("Error updating document:", error);
@@ -168,28 +178,22 @@ export async function DELETE(
 
     const documentId = params.id;
 
-    if (!pool) {
-      return NextResponse.json(
-        { error: "Database connection not available" },
-        { status: 500 }
-      );
-    }
-
     // First, check if document exists and user has permission
-    const checkQuery = `SELECT created_by FROM documents WHERE id = $1`;
-    const checkResult = await pool.query(checkQuery, [documentId]);
+    const existingDoc = await db
+      .select({ createdBy: documents.createdBy })
+      .from(documents)
+      .where(eq(documents.id, documentId))
+      .limit(1);
 
-    if (checkResult.rows.length === 0) {
+    if (existingDoc.length === 0) {
       return NextResponse.json(
         { error: "Document not found" },
         { status: 404 }
       );
     }
 
-    const document = checkResult.rows[0];
-
     // Check permissions: admin or document creator
-    if (!isAdmin && document.created_by !== userId) {
+    if (!isAdmin && existingDoc[0].createdBy !== userId) {
       return NextResponse.json(
         { error: "Forbidden: You can only delete your own documents" },
         { status: 403 }
@@ -197,10 +201,12 @@ export async function DELETE(
     }
 
     // Delete document (cascade will delete chunks)
-    const deleteQuery = `DELETE FROM documents WHERE id = $1 RETURNING id`;
-    const result = await pool.query(deleteQuery, [documentId]);
+    const result = await db
+      .delete(documents)
+      .where(eq(documents.id, documentId))
+      .returning({ id: documents.id });
 
-    if (result.rows.length === 0) {
+    if (result.length === 0) {
       return NextResponse.json(
         { error: "Failed to delete document" },
         { status: 500 }

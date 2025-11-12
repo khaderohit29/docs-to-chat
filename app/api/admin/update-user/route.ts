@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
-import { pool } from "@/lib/db";
+import { db, user } from "@/lib/db";
+import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 const VALID_STATUSES = ["pending", "approved", "suspended"] as const;
@@ -49,53 +50,37 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Update user in database
-    if (!pool) {
-      return NextResponse.json(
-        { error: "Database connection not available" },
-        { status: 500 }
-      );
-    }
-
-    const updateFields: string[] = [];
-    const updateValues: any[] = [];
-    let paramIndex = 1;
+    // Build update object with only defined fields
+    const updateData: any = { updatedAt: new Date() };
 
     if (name !== undefined) {
-      updateFields.push(`name = $${paramIndex++}`);
-      updateValues.push(name);
+      updateData.name = name;
     }
 
     if (email !== undefined) {
-      updateFields.push(`email = $${paramIndex++}`);
-      updateValues.push(email);
+      updateData.email = email;
     }
 
     if (accountStatus !== undefined) {
-      updateFields.push(`"accountStatus" = $${paramIndex++}`);
-      updateValues.push(accountStatus);
+      updateData.accountStatus = accountStatus;
     }
 
-    if (updateFields.length === 0) {
+    // Check if there are fields to update (besides updatedAt)
+    if (Object.keys(updateData).length === 1) {
       return NextResponse.json(
         { error: "No fields to update" },
         { status: 400 }
       );
     }
 
-    updateFields.push(`"updatedAt" = NOW()`);
-    updateValues.push(userId);
+    // Update user
+    const result = await db
+      .update(user)
+      .set(updateData)
+      .where(eq(user.id, userId))
+      .returning();
 
-    const query = `
-      UPDATE "user"
-      SET ${updateFields.join(", ")}
-      WHERE id = $${paramIndex}
-      RETURNING id, name, email, role, "accountStatus", "createdAt", "updatedAt"
-    `;
-
-    const result = await pool.query(query, updateValues);
-
-    if (result.rows.length === 0) {
+    if (result.length === 0) {
       return NextResponse.json(
         { error: "User not found" },
         { status: 404 }
@@ -104,7 +89,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      user: result.rows[0],
+      user: result[0],
     });
   } catch (error: any) {
     console.error("Error updating user:", error);

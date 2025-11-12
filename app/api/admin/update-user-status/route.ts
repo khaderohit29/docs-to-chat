@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
-import { pool } from "@/lib/db";
+import { db, user } from "@/lib/db";
+import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 const VALID_STATUSES = ["pending", "approved", "suspended"] as const;
@@ -35,27 +36,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!pool) {
-      return NextResponse.json({ error: "Database connection not available" }, { status: 500 });
-    }
+    // Update user status
+    const result = await db
+      .update(user)
+      .set({ accountStatus: status, updatedAt: new Date() })
+      .where(eq(user.id, userId))
+      .returning();
 
-    const result = await pool.query(
-      `
-        UPDATE "user"
-        SET "accountStatus" = $1, "updatedAt" = NOW()
-        WHERE id = $2
-        RETURNING id, email, role, "accountStatus", "updatedAt"
-      `,
-      [status, userId]
-    );
-
-    if (result.rows.length === 0) {
+    if (result.length === 0) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
     return NextResponse.json({
       success: true,
-      user: result.rows[0],
+      user: result[0],
     });
   } catch (error) {
     console.error("Error updating user status:", error);

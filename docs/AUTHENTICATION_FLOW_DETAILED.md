@@ -261,3 +261,4 @@ FastAPI Backend → /api/auth/jwks → Better Auth
 4. ✅ Frontend calls `/token` to get JWT for API requests
 5. ✅ Backend verifies JWT using public keys from `/jwks`
 
+
