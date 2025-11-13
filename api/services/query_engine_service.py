@@ -16,27 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = logging.getLogger(__name__)
 
 
-class QueryClassifier:
-    """Classifies queries into SQL or Vector search types"""
-    
-    @classmethod
-    def classify_query(cls, query: str, force_sql: bool = False) -> str:
-        """
-        Classify query as 'sql' or 'vector'
-        
-        Args:
-            query: The user query string
-            force_sql: Force SQL mode regardless of query content
-            
-        Returns:
-            'sql' or 'vector'
-        """
-        if force_sql:
-            logger.info("Query forced to SQL mode")
-            return 'sql'
-        
-        logger.info("Query classified as vector search")
-        return 'vector'
 
 
 class MetadataFilterBuilder:
@@ -159,97 +138,6 @@ class MetadataFilterBuilder:
         
         where_clause = " AND ".join(conditions) if conditions else "1=1"
         return where_clause, param_dict
-
-
-class SQLQueryEngine:
-    """Executes SQL queries for statistics and counts"""
-    
-    def __init__(self, session: AsyncSession):
-        self.session = session
-    
-    async def execute_query(self, query: str, filters: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Execute a statistical SQL query with filters
-        
-        Args:
-            query: The user query
-            filters: Metadata filters
-            
-        Returns:
-            Dictionary with query results
-        """
-        query_lower = query.lower()
-        
-        # Build filter clause - returns (where_clause, param_dict) with :name format
-        where_clause, param_dict = MetadataFilterBuilder.build_filter_sql(filters)
-        
-        result = {
-            'query_type': 'sql',
-            'filters_applied': filters,
-        }
-        
-        try:
-            # Count total documents matching filters
-            if any(keyword in query_lower for keyword in ['how many', 'count', 'number of', 'total']):
-                sql = text("SELECT COUNT(*) as total_count FROM documents WHERE " + where_clause)
-                result_obj = await self.session.execute(sql, param_dict)
-                row = result_obj.fetchone()
-                result['total_count'] = row[0] if row else 0
-                
-                # Get breakdown by year if requested
-                if 'year' in query_lower or 'timeline' in query_lower:
-                    sql = text("SELECT year_of_study, COUNT(*) as count FROM documents WHERE " + where_clause + " GROUP BY year_of_study ORDER BY CAST(year_of_study AS INTEGER)")
-                    result_obj = await self.session.execute(sql, param_dict)
-                    result['by_year'] = [
-                        {'year': row[0], 'count': row[1]} 
-                        for row in result_obj.fetchall()
-                    ]
-                
-                # Get breakdown by client category if requested
-                if 'client' in query_lower or 'category' in query_lower:
-                    sql = text("SELECT UNNEST(client_categories) as category, COUNT(*) as count FROM documents WHERE " + where_clause + " AND client_categories IS NOT NULL AND array_length(client_categories, 1) > 0 GROUP BY category ORDER BY count DESC")
-                    result_obj = await self.session.execute(sql, param_dict)
-                    result['by_client_category'] = [
-                        {'category': row[0], 'count': row[1]} 
-                        for row in result_obj.fetchall()
-                    ]
-                
-                # Get breakdown by study type
-                if 'study type' in query_lower or 'research type' in query_lower:
-                    sql = text("SELECT UNNEST(study_types) as study_type, COUNT(*) as count FROM documents WHERE " + where_clause + " AND study_types IS NOT NULL AND array_length(study_types, 1) > 0 GROUP BY study_type ORDER BY count DESC")
-                    result_obj = await self.session.execute(sql, param_dict)
-                    result['by_study_type'] = [
-                        {'study_type': row[0], 'count': row[1]} 
-                        for row in result_obj.fetchall()
-                    ]
-            
-            # List documents matching filters
-            elif 'list' in query_lower or 'show' in query_lower:
-                sql = text("SELECT id, file_name, anonymized_title, year_of_study, study_region, client_categories, study_types, research_methodologies, consumer_segments, miscellaneous_tags, status, created_at FROM documents WHERE " + where_clause + " ORDER BY created_at DESC LIMIT 50")
-                result_obj = await self.session.execute(sql, param_dict)
-                result['documents'] = [
-                    {
-                        'id': str(row[0]),
-                        'file_name': row[1],
-                        'anonymized_title': row[2],
-                        'year_of_study': row[3],
-                        'study_region': row[4],
-                        'client_categories': row[5],
-                        'study_types': row[6],
-                        'research_methodologies': row[7],
-                        'consumer_segments': row[8],
-                        'miscellaneous_tags': row[9],
-                        'status': row[10],
-                        'created_at': row[11].isoformat() if row[11] else None,
-                    }
-                    for row in result_obj.fetchall()
-                ]
-            
-        except Exception as e:
-            logger.error(f"SQL query execution error: {e}")
-            result['error'] = str(e)
-        
-        return result
 
 
 class VectorQueryEngine:
@@ -457,18 +345,16 @@ class VectorQueryEngine:
 
 class RouterQueryEngine:
     """
-    Routes queries between SQL and Vector engines based on query intent
+    Routes queries to Vector engine
     """
     
     def __init__(self, embedding_service, session: AsyncSession):
         self.session = session
-        self.sql_engine = SQLQueryEngine(session)
         self.vector_engine = VectorQueryEngine(embedding_service, session)
-        self.classifier = QueryClassifier()
     
     async def query(self, query_str: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
-        Route and execute query
+        Execute vector search query
         
         Args:
             query_str: The user query
@@ -477,68 +363,9 @@ class RouterQueryEngine:
         Returns:
             Query results with AI response
         """
-        # Extract force_sql_mode flag if present
+        # Remove force_sql_mode flag if present (no longer used)
         filters = filters or {}
-        force_sql = filters.pop('force_sql_mode', False)
+        filters.pop('force_sql_mode', None)
         
-        # Classify query
-        query_type = self.classifier.classify_query(query_str, force_sql=force_sql)
-        
-        if query_type == 'sql':
-            # Execute SQL query
-            result = await self.sql_engine.execute_query(query_str, filters)
-            
-            # Generate natural language response
-            result['ai_response'] = self._format_sql_response(result, query_str)
-            return result
-        else:
-            # Execute vector search
-            return await self.vector_engine.execute_query(query_str, filters)
-    
-    def _format_sql_response(self, result: Dict[str, Any], query: str) -> str:
-        """Format SQL results into natural language response"""
-        
-        parts = []
-        
-        if 'total_count' in result:
-            parts.append(f"Found {result['total_count']} research documents matching your criteria.")
-        
-        if 'by_year' in result and result['by_year']:
-            parts.append("\n\nBreakdown by year:")
-            for item in result['by_year']:
-                parts.append(f"  - {item['year']}: {item['count']} documents")
-        
-        if 'by_client_category' in result and result['by_client_category']:
-            parts.append("\n\nBreakdown by client category:")
-            for item in result['by_client_category'][:10]:
-                parts.append(f"  - {item['category']}: {item['count']} documents")
-        
-        if 'by_study_type' in result and result['by_study_type']:
-            parts.append("\n\nBreakdown by study type:")
-            for item in result['by_study_type']:
-                parts.append(f"  - {item['study_type']}: {item['count']} documents")
-        
-        if 'documents' in result and result['documents']:
-            parts.append(f"\n\nShowing {len(result['documents'])} most recent documents:")
-            for doc in result['documents'][:20]:
-                title = doc.get('anonymized_title') or doc.get('file_name')
-                year = doc.get('year_of_study', 'N/A')
-                region = doc.get('study_region', 'N/A')
-                parts.append(f"  - {title} ({year}, {region})")
-        
-        if 'error' in result:
-            parts.append(f"\n\nNote: {result['error']}")
-        
-        # Add filters applied
-        if result.get('filters_applied'):
-            filters = result['filters_applied']
-            filter_desc = []
-            if filters.get('year_from') or filters.get('year_to'):
-                year_range = f"{filters.get('year_from', 'start')} to {filters.get('year_to', 'present')}"
-                filter_desc.append(f"years {year_range}")
-            if filters.get('study_region'):
-                filter_desc.append(f"region: {filters['study_region']}")
-            if filter_desc:
-                parts.append(f"\n\nFilters applied: {', '.join(filter_desc)}")
-        
-        return "".join(parts) if parts else "No results found."
+        # Execute vector search
+        return await self.vector_engine.execute_query(query_str, filters)

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState, forwardRef, useImperativeHandle, useEffect } from "react"
-import { Send, Loader2, Plus, Mic, BarChart3, Filter, MicOff } from "lucide-react"
+import { Send, Loader2, Plus, Mic, Filter, MicOff } from "lucide-react"
 import ComposerActionsPopover from "./ComposerActionsPopover"
 import FilterDialog from "./FilterDialog"
 import { Button } from "@/components/ui/button"
@@ -68,8 +68,6 @@ interface ComposerProps {
   extraContent?: React.ReactNode;
   filters?: Record<string, string | string[]>;
   onFiltersChange?: (filters: Record<string, string | string[]>) => void;
-  sqlMode?: boolean;
-  onSqlModeChange?: () => void;
   documentFilters?: string[];
   onDocumentFiltersChange?: (filters: string[]) => void;
 }
@@ -84,8 +82,6 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
   extraContent, 
   filters = {}, 
   onFiltersChange, 
-  sqlMode = false, 
-  onSqlModeChange, 
   documentFilters = [],
   onDocumentFiltersChange
 }, ref) {
@@ -317,26 +313,6 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
               </TooltipTrigger>
               <TooltipContent>
                 <p>Filters</p>
-              </TooltipContent>
-            </Tooltip>
-
-            {/* Statistics Mode Button */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  onClick={onSqlModeChange}
-                  className={cls(
-                    "inline-flex items-center justify-center rounded-full p-2 transition-colors",
-                    sqlMode 
-                      ? "bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100" 
-                      : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
-                  )}
-                >
-                  <BarChart3 className="h-4 w-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>{sqlMode ? "Statistics Mode" : "Statistics"}</p>
               </TooltipContent>
             </Tooltip>
 
