@@ -10,6 +10,8 @@ import logging
 from typing import List, Dict, Any, Optional
 
 from api.services.gemini_service import get_gemini_response
+from api.services.conversation_memory_service import conversation_memory_service
+from api.schemas.document import ConversationMessage
 from sqlalchemy import text, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid import UUID
@@ -151,7 +153,8 @@ class VectorQueryEngine:
     async def execute_query_with_full_context(
         self, 
         query_str: str, 
-        filters: Optional[Dict[str, Any]] = None
+        filters: Optional[Dict[str, Any]] = None,
+        conversation_history: Optional[List[ConversationMessage]] = None
     ) -> Dict[str, Any]:
         """
         Execute query using full document content when token count allows.
@@ -312,7 +315,7 @@ class VectorQueryEngine:
             # Generate AI response using Gemini with full context
             context_str = "\n\n".join(contexts)
             
-            prompt = (
+            base_prompt = (
                 "Context information from research documents is below.\n"
                 "Each document is separated by a line of equal signs (=====).\n"
                 "Each document includes metadata (title, year, region, categories, etc.) followed by the full document content.\n"
@@ -321,8 +324,14 @@ class VectorQueryEngine:
                 "---------------------\n"
                 "Given the context information and not prior knowledge, "
                 "answer the query comprehensively. Reference specific documents when providing information.\n"
-                f"Query: {query_str}\n"
-                "Answer: "
+            )
+            
+            # Build prompt with conversation history using centralized method
+            prompt = conversation_memory_service.build_prompt_with_history(
+                base_prompt=base_prompt,
+                query=query_str,
+                conversation_history=conversation_history,
+                include_history_instruction=True
             )
             
             ai_response = get_gemini_response(prompt)
@@ -346,7 +355,7 @@ class VectorQueryEngine:
                 'filters_applied': filters,
             }
     
-    async def execute_query(self, query_str: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def execute_query(self, query_str: str, filters: Optional[Dict[str, Any]] = None, conversation_history: Optional[List[ConversationMessage]] = None) -> Dict[str, Any]:
         """
         Execute vector search with metadata filtering
         
@@ -509,7 +518,7 @@ class VectorQueryEngine:
             # Generate AI response using Gemini
             context_str = "\n\n---\n\n".join(contexts)  # Use all contexts
             
-            prompt = (
+            base_prompt = (
                 "Context information from research documents is below.\n"
                 "---------------------\n"
                 f"{context_str}\n"
@@ -517,8 +526,14 @@ class VectorQueryEngine:
                 "Given the context information and not prior knowledge, "
                 "answer the query. If the context doesn't contain enough information, "
                 "say so and provide what information is available.\n"
-                f"Query: {query_str}\n"
-                "Answer: "
+            )
+            
+            # Build prompt with conversation history using centralized method
+            prompt = conversation_memory_service.build_prompt_with_history(
+                base_prompt=base_prompt,
+                query=query_str,
+                conversation_history=conversation_history,
+                include_history_instruction=True
             )
             
             ai_response = get_gemini_response(prompt)
@@ -605,16 +620,23 @@ class RouterQueryEngine:
             logger.error(f"Error calculating token count: {e}")
             return 0
     
-    async def query(self, query_str: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def query(
+        self, 
+        query_str: str, 
+        filters: Optional[Dict[str, Any]] = None,
+        conversation_history: Optional[List[ConversationMessage]] = None
+    ) -> Dict[str, Any]:
         """
         Execute query with intelligent routing:
+        - If query is conversation-only (e.g., "summarize previous answer"): Use conversation-only mode (no documents)
         - If use_full_context is True and tokens < 150k: Use full document content
-        - If tokens > 250k: Force similarity search
+        - If tokens > 250k: Force similarity search (even if use_full_context is True)
         - Otherwise: Use similarity search
         
         Args:
             query_str: The user query
             filters: Optional metadata filters (including use_full_context flag)
+            conversation_history: Optional conversation history for context
             
         Returns:
             Query results with AI response
@@ -623,23 +645,85 @@ class RouterQueryEngine:
         filters = filters or {}
         filters.pop('force_sql_mode', None)
         
+        # Check if this is a conversation-only query (doesn't need document context)
+        is_conversation_only = conversation_memory_service.is_conversation_only_query(query_str)
+        
+        if is_conversation_only and conversation_memory_service.should_include_history(conversation_history):
+            logger.info(f"Detected conversation-only query - using conversation history only (no document retrieval)")
+            return await self._execute_conversation_only_query(query_str, conversation_history)
+        
         # Check if full context mode is enabled
         use_full_context = filters.pop('use_full_context', True)
         
         # Calculate total token count for filtered documents
         total_tokens = await self._get_total_token_count(filters)
         
-        # Decision logic:
+        # Log conversation history usage
+        if conversation_memory_service.should_include_history(conversation_history):
+            logger.info(f"Including conversation history ({len(conversation_history)} messages)")
+        
+        # Decision logic for document-based queries:
         # - If use_full_context is True and tokens < 150k: Use full context
         # - If tokens > 250k: Force similarity search (even if use_full_context is True)
         # - Otherwise: Use similarity search
         
         if use_full_context and total_tokens < 150000:
             logger.info(f"Using full context mode (tokens: {total_tokens} < 150k)")
-            return await self.vector_engine.execute_query_with_full_context(query_str, filters)
+            return await self.vector_engine.execute_query_with_full_context(
+                query_str, filters, conversation_history
+            )
         elif total_tokens > 250000:
             logger.info(f"Using similarity search (tokens: {total_tokens} > 250k, forcing similarity search)")
-            return await self.vector_engine.execute_query(query_str, filters)
+            return await self.vector_engine.execute_query(query_str, filters, conversation_history)
         else:
             logger.info(f"Using similarity search (tokens: {total_tokens}, use_full_context: {use_full_context})")
-            return await self.vector_engine.execute_query(query_str, filters)
+            return await self.vector_engine.execute_query(query_str, filters, conversation_history)
+    
+    async def _execute_conversation_only_query(
+        self,
+        query_str: str,
+        conversation_history: Optional[List[ConversationMessage]] = None
+    ) -> Dict[str, Any]:
+        """
+        Execute a conversation-only query without document retrieval.
+        
+        This is used for queries like "summarize the previous answer" that don't
+        need document context, saving tokens and costs.
+        
+        Args:
+            query_str: The user query
+            conversation_history: Previous conversation messages
+            
+        Returns:
+            Query results with AI response (no document results)
+        """
+        try:
+            # Build conversation-only prompt
+            prompt = conversation_memory_service.build_conversation_only_prompt(
+                query=query_str,
+                conversation_history=conversation_history
+            )
+            
+            # Generate AI response using only conversation history
+            ai_response = get_gemini_response(prompt)
+            
+            logger.info("Conversation-only query completed successfully")
+            
+            return {
+                'query_type': 'conversation_only',
+                'results': [],  # No document results for conversation-only queries
+                'ai_response': ai_response,
+                'filters_applied': {},
+                'total_results': 0,
+            }
+            
+        except Exception as e:
+            logger.error(f"Conversation-only query execution error: {e}")
+            logger.exception("Conversation-only query error")
+            return {
+                'query_type': 'conversation_only',
+                'results': [],
+                'ai_response': f"An error occurred while processing your question: {str(e)}",
+                'filters_applied': {},
+                'total_results': 0,
+            }

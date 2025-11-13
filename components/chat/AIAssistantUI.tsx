@@ -190,6 +190,7 @@ export default function AIAssistantUI() {
       const userData = await userMessageResponse.json()
       
       // Update the optimistic message with the real one from server
+      // This synchronously updates the cache, ensuring it's immediately available
       queryClient.setQueryData(['conversations', conversationId], (old: any) => {
         if (!old) return old
         return {
@@ -211,10 +212,27 @@ export default function AIAssistantUI() {
         })
       }
 
-      // Search documents and get AI response
+      // Prepare conversation history from the updated cache
+      // Since setQueryData is synchronous, the cache is immediately updated
+      // We read directly from cache which now contains the latest message
+      const cachedData = queryClient.getQueryData(['conversations', conversationId]) as any
+      const messages = cachedData?.conversation?.messages || []
+      
+      // Get previous messages only (exclude the current message we just sent)
+      // This ensures conversation history doesn't include the message being processed
+      const previousMessages = messages
+        .filter((msg: any) => msg.id !== userData.message.id)
+        .map((msg: any) => ({
+          role: msg.role,
+          content: msg.content,
+        }))
+
+      // Search documents and get AI response with conversation history
       const result = await searchDocuments.mutateAsync({
         query: content,
         limit: 10,
+        conversation_id: conversationId || undefined,
+        conversation_history: previousMessages.length > 0 ? previousMessages : undefined,
         document_ids: documentFilters.length > 0 ? documentFilters : undefined,
         use_full_context: useFullContext,
       })
@@ -291,7 +309,7 @@ export default function AIAssistantUI() {
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       setIsThinking(false)
     }
-  }, [selectedId, createConversation, updateConversation, searchDocuments, documentFilters, queryClient, generateTitleFromQuery])
+  }, [selectedId, selectedConversation, createConversation, updateConversation, searchDocuments, documentFilters, useFullContext, queryClient, generateTitleFromQuery])
 
   return (
     <div className="h-screen w-full bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">

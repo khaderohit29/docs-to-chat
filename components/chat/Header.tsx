@@ -83,7 +83,7 @@ export default function Header({
 
   
       <div className="ml-auto flex items-center gap-2">
-       <AuthButton />
+
         {currentFilters && currentFilters.length > 0 ? (
           <div className="flex items-center gap-2">
             <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
@@ -199,10 +199,11 @@ export default function Header({
             </Button>
           </div>
         ) : (
-          <Button onClick={() => setIsFilterDialogOpen(true)} variant="outline">
-            Filter <FilterIcon className="h-4 w-4 ml-1" />
+          <Button onClick={() => setIsFilterDialogOpen(true)} variant="default">
+            Filters <FilterIcon className="h-4 w-4 ml-1" />
           </Button>
         )}
+               <AuthButton />
       </div>
       
       <FilterDialog

@@ -160,11 +160,26 @@ class DocumentSubmitResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ConversationMessage(BaseModel):
+    """Single message in a conversation"""
+    role: str = Field(..., description="Message role: 'user' or 'assistant'")
+    content: str = Field(..., description="Message content")
+    
+    model_config = ConfigDict(from_attributes=True)
+
+
 class DocumentSearchRequest(BaseModel):
     """Request model for document search"""
     query: str = Field(..., min_length=1)
     limit: int = Field(default=10, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
+    
+    # Conversation memory
+    conversation_id: Optional[str] = Field(None, description="Optional conversation ID for maintaining context")
+    conversation_history: Optional[List[ConversationMessage]] = Field(
+        None, 
+        description="Previous messages in the conversation for context"
+    )
     
     # Filters
     client_categories: Optional[List[str]] = None

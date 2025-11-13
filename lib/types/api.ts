@@ -41,10 +41,18 @@ export interface DocumentSearchResult {
   matching_chunks?: number
 }
 
+export interface ConversationMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
 export interface DocumentSearchRequest {
   query: string
   limit?: number
   offset?: number
+  // Conversation memory
+  conversation_id?: string
+  conversation_history?: ConversationMessage[]
   // Metadata filters
   client_categories?: string[]
   study_types?: string[]

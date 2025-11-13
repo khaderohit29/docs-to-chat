@@ -556,9 +556,17 @@ async def search_documents(
         embedding_service = EmbeddingService()
         router_engine = RouterQueryEngine(embedding_service, db)
         
+        # Get conversation history if provided
+        conversation_history = request.conversation_history
+        if conversation_history:
+            logger.info(
+                f"Using conversation history with {len(conversation_history)} messages "
+                f"(conversation_id: {request.conversation_id or 'none'})"
+            )
+        
         # Execute query with timeout
         result = await asyncio.wait_for(
-            router_engine.query(request.query, filters),
+            router_engine.query(request.query, filters, conversation_history),
             timeout=30.0,  # 30 second timeout
         )
         

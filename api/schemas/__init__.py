@@ -20,6 +20,7 @@ from api.schemas.chunk import (
     ChunkWithEmbedding,
 )
 from api.schemas.document import (
+    ConversationMessage,
     DocumentCreate,
     DocumentResponse,
     DocumentSearchRequest,
@@ -50,6 +51,7 @@ __all__ = [
     "AnonymizeResponse",
     "HealthResponse",
     # Document
+    "ConversationMessage",
     "DocumentCreate",
     "DocumentUpdate",
     "DocumentResponse",
