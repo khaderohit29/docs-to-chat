@@ -70,6 +70,8 @@ interface ComposerProps {
   onFiltersChange?: (filters: Record<string, string | string[]>) => void;
   documentFilters?: string[];
   onDocumentFiltersChange?: (filters: string[]) => void;
+  useFullContext?: boolean;
+  onFullContextChange?: (enabled: boolean) => void;
 }
 
 export interface ComposerHandle {
@@ -83,7 +85,9 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
   filters = {}, 
   onFiltersChange, 
   documentFilters = [],
-  onDocumentFiltersChange
+  onDocumentFiltersChange,
+  useFullContext = true,
+  onFullContextChange
 }, ref) {
   const [value, setValue] = useState("")
   const [sending, setSending] = useState(false)
@@ -286,7 +290,10 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
         </div>
 
         <div className="flex items-center justify-between mt-2">
-          <ComposerActionsPopover>
+          <ComposerActionsPopover
+            useFullContext={useFullContext}
+            onFullContextChange={onFullContextChange}
+          >
             <button
               className="inline-flex shrink-0 items-center justify-center rounded-full p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300 transition-colors"
               title="Add attachment"

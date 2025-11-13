@@ -1,7 +1,7 @@
 """
 Custom Query Engine with Routing and Metadata Filtering
 
-Intelligent query engine that routes between vector search and SQL queries.
+Intelligent query engine that routes between full document context and vector similarity search.
 Uses Gemini for LLM operations and SQLAlchemy for database access.
 """
 
@@ -10,8 +10,9 @@ import logging
 from typing import List, Dict, Any, Optional
 
 from api.services.gemini_service import get_gemini_response
-from sqlalchemy import text
+from sqlalchemy import text, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from uuid import UUID
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +147,204 @@ class VectorQueryEngine:
     def __init__(self, embedding_service, session: AsyncSession):
         self.embedding_service = embedding_service
         self.session = session
+    
+    async def execute_query_with_full_context(
+        self, 
+        query_str: str, 
+        filters: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """
+        Execute query using full document content when token count allows.
+        
+        Args:
+            query_str: The search query
+            filters: Metadata filters to apply
+            
+        Returns:
+            Dictionary with search results and AI response
+        """
+        from api.db.models import Document
+        
+        logger.info(f"Full context query: {query_str}")
+        logger.info(f"Filters: {filters}")
+        
+        if filters is None:
+            filters = {}
+        
+        try:
+            # Build filter clause for documents
+            filter_clause, filter_param_dict = MetadataFilterBuilder.build_filter_sql(filters or {})
+            
+            # Query documents with filters
+            # Prefix column names with 'd.' for table alias
+            where_clause = "WHERE 1=1"
+            if filter_clause and filter_clause != "1=1":
+                # Add 'd.' prefix to column references in filter clause
+                # This is a simple approach - replace common column names
+                prefixed_clause = filter_clause
+                column_mappings = {
+                    'year_of_study': 'd.year_of_study',
+                    'study_region': 'd.study_region',
+                    'client_categories': 'd.client_categories',
+                    'study_types': 'd.study_types',
+                    'research_methodologies': 'd.research_methodologies',
+                    'consumer_segments': 'd.consumer_segments',
+                    'miscellaneous_tags': 'd.miscellaneous_tags',
+                    'anonymized_title': 'd.anonymized_title',
+                    'status': 'd.status',
+                }
+                # Replace column names with prefixed versions
+                for col, prefixed_col in column_mappings.items():
+                    # Replace column name when it appears as a standalone identifier
+                    prefixed_clause = prefixed_clause.replace(f'{col}', prefixed_col)
+                where_clause = f"WHERE {prefixed_clause}"
+            
+            # Get documents with token counts
+            sql = text(f"""
+                SELECT 
+                    d.id,
+                    d.file_name,
+                    d.anonymized_title,
+                    d.year_of_study,
+                    d.study_region,
+                    d.client_categories,
+                    d.study_types,
+                    d.research_methodologies,
+                    d.consumer_segments,
+                    d.miscellaneous_tags,
+                    d.document_description,
+                    d.status,
+                    d.anonymized_text,
+                    COALESCE(d.token_count, 0) as token_count
+                FROM documents d
+                {where_clause}
+                AND d.anonymized_text IS NOT NULL
+                AND d.anonymized_text != ''
+                ORDER BY d.created_at DESC
+            """)
+            
+            result_obj = await self.session.execute(sql, filter_param_dict)
+            rows = result_obj.fetchall()
+            
+            if not rows:
+                logger.warning("No documents found with full context")
+                return {
+                    'query_type': 'full_context',
+                    'results': [],
+                    'ai_response': "I couldn't find any documents matching your query with the current filters. Try adjusting your filters or rephrasing your question.",
+                    'filters_applied': filters,
+                }
+            
+            # Calculate total token count
+            total_tokens = sum(row[13] or 0 for row in rows)
+            logger.info(f"Total token count for {len(rows)} documents: {total_tokens}")
+            
+            # Build context with proper file separation and metadata
+            contexts = []
+            results = []
+            
+            for row in rows:
+                doc_id = str(row[0])
+                file_name = row[1] or "Unknown"
+                anonymized_title = row[2] or file_name
+                year_of_study = row[3]
+                study_region = row[4]
+                client_categories = row[5] or []
+                study_types = row[6] or []
+                research_methodologies = row[7] or []
+                consumer_segments = row[8] or []
+                miscellaneous_tags = row[9] or []
+                document_description = row[10]
+                status = row[11]
+                anonymized_text = row[12] or ""
+                
+                # Build metadata string
+                metadata_parts = [f"Document: {anonymized_title}"]
+                if file_name != anonymized_title:
+                    metadata_parts.append(f"File: {file_name}")
+                if year_of_study:
+                    metadata_parts.append(f"Year: {year_of_study}")
+                if study_region:
+                    metadata_parts.append(f"Region: {study_region}")
+                if document_description:
+                    metadata_parts.append(f"Description: {document_description}")
+                
+                # Add metadata tags
+                if client_categories:
+                    metadata_parts.append(f"Client Categories: {', '.join(client_categories)}")
+                if study_types:
+                    metadata_parts.append(f"Study Types: {', '.join(study_types)}")
+                if research_methodologies:
+                    metadata_parts.append(f"Research Methodologies: {', '.join(research_methodologies)}")
+                if consumer_segments:
+                    metadata_parts.append(f"Consumer Segments: {', '.join(consumer_segments)}")
+                if miscellaneous_tags:
+                    metadata_parts.append(f"Tags: {', '.join(miscellaneous_tags)}")
+                
+                # Format context with clear separation
+                context = f"{'='*80}\n"
+                context += "\n".join(metadata_parts)
+                context += f"\n{'='*80}\n"
+                context += f"Content:\n{anonymized_text}\n"
+                context += f"{'='*80}\n"
+                
+                contexts.append(context)
+                
+                # Build result for citation
+                result_info = {
+                    'chunk_id': doc_id,  # Use document ID as chunk_id for citation
+                    'file_name': file_name,
+                    'anonymized_title': anonymized_title,
+                    'year_of_study': year_of_study,
+                    'study_region': study_region,
+                    'client_categories': client_categories,
+                    'study_types': study_types,
+                    'research_methodologies': research_methodologies,
+                    'consumer_segments': consumer_segments,
+                    'miscellaneous_tags': miscellaneous_tags,
+                    'document_description': document_description,
+                    'status': status,
+                    'similarity': 1.0,  # Full context gets max similarity
+                    'enriched_text': anonymized_text[:500] + "..." if len(anonymized_text) > 500 else anonymized_text,  # Snippet for display
+                }
+                results.append(result_info)
+            
+            # Generate AI response using Gemini with full context
+            context_str = "\n\n".join(contexts)
+            
+            prompt = (
+                "Context information from research documents is below.\n"
+                "Each document is separated by a line of equal signs (=====).\n"
+                "Each document includes metadata (title, year, region, categories, etc.) followed by the full document content.\n"
+                "---------------------\n"
+                f"{context_str}\n"
+                "---------------------\n"
+                "Given the context information and not prior knowledge, "
+                "answer the query comprehensively. Reference specific documents when providing information.\n"
+                f"Query: {query_str}\n"
+                "Answer: "
+            )
+            
+            ai_response = get_gemini_response(prompt)
+            
+            return {
+                'query_type': 'full_context',
+                'results': results,
+                'ai_response': ai_response,
+                'filters_applied': filters,
+                'total_results': len(results),
+                'total_tokens': total_tokens,
+            }
+            
+        except Exception as e:
+            logger.error(f"Full context query execution error: {e}")
+            logger.exception("Full context query error")
+            return {
+                'query_type': 'full_context',
+                'results': [],
+                'ai_response': f"An error occurred while searching: {str(e)}",
+                'filters_applied': filters,
+            }
     
     async def execute_query(self, query_str: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
@@ -345,20 +544,77 @@ class VectorQueryEngine:
 
 class RouterQueryEngine:
     """
-    Routes queries to Vector engine
+    Routes queries to Vector engine or Full Context engine based on token count
     """
     
     def __init__(self, embedding_service, session: AsyncSession):
         self.session = session
         self.vector_engine = VectorQueryEngine(embedding_service, session)
     
+    async def _get_total_token_count(self, filters: Optional[Dict[str, Any]] = None) -> int:
+        """
+        Calculate total token count for documents matching filters
+        
+        Args:
+            filters: Metadata filters to apply
+            
+        Returns:
+            Total token count
+        """
+        from api.db.models import Document
+        
+        try:
+            filter_clause, filter_param_dict = MetadataFilterBuilder.build_filter_sql(filters or {})
+            
+            # Prefix column names with 'd.' for table alias
+            where_clause = "WHERE 1=1"
+            if filter_clause and filter_clause != "1=1":
+                # Add 'd.' prefix to column references in filter clause
+                prefixed_clause = filter_clause
+                column_mappings = {
+                    'year_of_study': 'd.year_of_study',
+                    'study_region': 'd.study_region',
+                    'client_categories': 'd.client_categories',
+                    'study_types': 'd.study_types',
+                    'research_methodologies': 'd.research_methodologies',
+                    'consumer_segments': 'd.consumer_segments',
+                    'miscellaneous_tags': 'd.miscellaneous_tags',
+                    'anonymized_title': 'd.anonymized_title',
+                    'status': 'd.status',
+                }
+                # Replace column names with prefixed versions
+                for col, prefixed_col in column_mappings.items():
+                    prefixed_clause = prefixed_clause.replace(f'{col}', prefixed_col)
+                where_clause = f"WHERE {prefixed_clause}"
+            
+            sql = text(f"""
+                SELECT COALESCE(SUM(COALESCE(d.token_count, 0)), 0) as total_tokens
+                FROM documents d
+                {where_clause}
+                AND d.anonymized_text IS NOT NULL
+                AND d.anonymized_text != ''
+            """)
+            
+            result_obj = await self.session.execute(sql, filter_param_dict)
+            row = result_obj.fetchone()
+            total_tokens = int(row[0]) if row and row[0] is not None else 0
+            
+            logger.info(f"Total token count for filtered documents: {total_tokens}")
+            return total_tokens
+        except Exception as e:
+            logger.error(f"Error calculating token count: {e}")
+            return 0
+    
     async def query(self, query_str: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
-        Execute vector search query
+        Execute query with intelligent routing:
+        - If use_full_context is True and tokens < 150k: Use full document content
+        - If tokens > 250k: Force similarity search
+        - Otherwise: Use similarity search
         
         Args:
             query_str: The user query
-            filters: Optional metadata filters
+            filters: Optional metadata filters (including use_full_context flag)
             
         Returns:
             Query results with AI response
@@ -367,5 +623,23 @@ class RouterQueryEngine:
         filters = filters or {}
         filters.pop('force_sql_mode', None)
         
-        # Execute vector search
-        return await self.vector_engine.execute_query(query_str, filters)
+        # Check if full context mode is enabled
+        use_full_context = filters.pop('use_full_context', True)
+        
+        # Calculate total token count for filtered documents
+        total_tokens = await self._get_total_token_count(filters)
+        
+        # Decision logic:
+        # - If use_full_context is True and tokens < 150k: Use full context
+        # - If tokens > 250k: Force similarity search (even if use_full_context is True)
+        # - Otherwise: Use similarity search
+        
+        if use_full_context and total_tokens < 150000:
+            logger.info(f"Using full context mode (tokens: {total_tokens} < 150k)")
+            return await self.vector_engine.execute_query_with_full_context(query_str, filters)
+        elif total_tokens > 250000:
+            logger.info(f"Using similarity search (tokens: {total_tokens} > 250k, forcing similarity search)")
+            return await self.vector_engine.execute_query(query_str, filters)
+        else:
+            logger.info(f"Using similarity search (tokens: {total_tokens}, use_full_context: {use_full_context})")
+            return await self.vector_engine.execute_query(query_str, filters)

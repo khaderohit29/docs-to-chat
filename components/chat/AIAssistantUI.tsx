@@ -46,6 +46,7 @@ export default function AIAssistantUI() {
 
   const [isThinking, setIsThinking] = useState(false)
   const [documentFilters, setDocumentFilters] = useState<string[]>([])
+  const [useFullContext, setUseFullContext] = useState(true)
 
   // Fetch conversations - only show those with messages
   const { data: conversationsData } = useConversations()
@@ -215,6 +216,7 @@ export default function AIAssistantUI() {
         query: content,
         limit: 10,
         document_ids: documentFilters.length > 0 ? documentFilters : undefined,
+        use_full_context: useFullContext,
       })
 
       // Add optimistic assistant message immediately
@@ -342,6 +344,8 @@ export default function AIAssistantUI() {
             documentFilters={documentFilters}
             onDocumentFiltersChange={setDocumentFilters}
             onClearFilters={() => setDocumentFilters([])}
+            useFullContext={useFullContext}
+            onFullContextChange={setUseFullContext}
           />
         </main>
       </div>

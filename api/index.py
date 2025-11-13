@@ -518,15 +518,15 @@ async def search_documents(
     db: AsyncSession = Depends(get_db),
 ) -> DocumentSearchResponse:
     """
-    Search documents using intelligent query routing (vector search or SQL queries).
-    Automatically detects query intent and applies metadata filters.
+    Search documents using intelligent query routing (full context or vector search).
+    Automatically routes based on token count and user preference.
     
-    Supported query types:
-    - Vector search: "What are the key findings about consumer behavior?"
-    - SQL/Count queries: "How many research studies were done in 2015-2018 in India?"
+    Query routing:
+    - Full context: Uses complete document content when token count < 150k and use_full_context is enabled
+    - Vector search: Uses similarity search for larger document sets or when full context is disabled
     
     Args:
-        request: Search request with query text and optional metadata filters
+        request: Search request with query text, optional metadata filters, and use_full_context flag
         
     Returns:
         Search results with AI-generated response
@@ -547,7 +547,10 @@ async def search_documents(
         
         # Get combined filters
         filters = request.get_filters()
+        # Add use_full_context flag to filters
+        filters['use_full_context'] = request.use_full_context
         logger.info(f"Applying filters: {filters}")
+        logger.info(f"Use full context: {request.use_full_context}")
         
         # Initialize services with async session
         embedding_service = EmbeddingService()
@@ -559,48 +562,35 @@ async def search_documents(
             timeout=30.0,  # 30 second timeout
         )
         
-
-        
-        # Format response based on query type
-        if result.get("query_type") == "sql":
-            # SQL query - return formatted response
-            return DocumentSearchResponse(
-                success=True,
-                results=[],  # SQL queries don't return document results
-                total=result.get("total_count", 0),
-                ai_response=result.get("ai_response"),
-                errors=[],
-            )
-        else:
-            # Vector search - format document results
-            document_results = []
-            for item in result.get("results", []):
-                document_results.append(
-                    DocumentSearchResult(
-                        id=item.get("chunk_id", ""),
-                        file_name=item.get("file_name", ""),
-                        anonymized_title=item.get("anonymized_title"),
-                        client_categories=item.get("client_categories"),
-                        study_types=item.get("study_types"),
-                        research_methodologies=item.get("research_methodologies"),
-                        consumer_segments=item.get("consumer_segments"),
-                        miscellaneous_tags=item.get("miscellaneous_tags"),
-                        year_of_study=item.get("year_of_study"),
-                        study_region=item.get("study_region"),
-                        similarity_score=item.get("similarity", 0.0),
-                        snippet=item.get("enriched_text", ""),
-                        created_at=datetime.now().isoformat(),
-                        matching_chunks=None,
-                    )
+        # Format response - both full_context and vector search return results in same format
+        document_results = []
+        for item in result.get("results", []):
+            document_results.append(
+                DocumentSearchResult(
+                    id=item.get("chunk_id", ""),
+                    file_name=item.get("file_name", ""),
+                    anonymized_title=item.get("anonymized_title"),
+                    client_categories=item.get("client_categories"),
+                    study_types=item.get("study_types"),
+                    research_methodologies=item.get("research_methodologies"),
+                    consumer_segments=item.get("consumer_segments"),
+                    miscellaneous_tags=item.get("miscellaneous_tags"),
+                    year_of_study=item.get("year_of_study"),
+                    study_region=item.get("study_region"),
+                    similarity_score=item.get("similarity", 0.0),
+                    snippet=item.get("enriched_text", ""),
+                    created_at=datetime.now().isoformat(),
+                    matching_chunks=None,
                 )
-            
-            return DocumentSearchResponse(
-                success=True,
-                results=document_results,
-                total=result.get("total_results", 0),
-                ai_response=result.get("ai_response"),
-                errors=[],
             )
+        
+        return DocumentSearchResponse(
+            success=True,
+            results=document_results,
+            total=result.get("total_results", 0),
+            ai_response=result.get("ai_response"),
+            errors=[],
+        )
         
     except asyncio.TimeoutError:
         logger.error("Document search timed out after 30 seconds")

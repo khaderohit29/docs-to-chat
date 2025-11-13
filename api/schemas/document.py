@@ -178,6 +178,9 @@ class DocumentSearchRequest(BaseModel):
     # Document ID filter for filtering by specific documents
     document_ids: Optional[List[UUID]] = None
     
+    # Full context mode - use full document content when token count allows
+    use_full_context: bool = Field(default=True, description="Use full document content when token count < 150k")
+    
     def get_filters(self) -> dict:
         """Get non-None filters as dictionary"""
         filters = {}

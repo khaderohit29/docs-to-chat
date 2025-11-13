@@ -40,6 +40,8 @@ interface ChatPaneProps {
   documentFilters?: string[];
   onDocumentFiltersChange?: (filters: string[]) => void;
   onClearFilters?: () => void;
+  useFullContext?: boolean;
+  onFullContextChange?: (enabled: boolean) => void;
 }
 
 function ThinkingMessage() {
@@ -80,7 +82,9 @@ const ChatPane = forwardRef<HTMLDivElement, ChatPaneProps>(function ChatPane(
     isThinking, 
     documentFilters = [],
     onDocumentFiltersChange,
-    onClearFilters
+    onClearFilters,
+    useFullContext = true,
+    onFullContextChange
   },
   ref,
 ) {
@@ -273,6 +277,8 @@ const ChatPane = forwardRef<HTMLDivElement, ChatPaneProps>(function ChatPane(
         onDocumentFiltersChange={onDocumentFiltersChange}
         onSend={onSend}
         busy={isThinking || false}
+        useFullContext={useFullContext}
+        onFullContextChange={onFullContextChange}
       />
     </div>
   )

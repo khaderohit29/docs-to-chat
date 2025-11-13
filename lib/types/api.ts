@@ -55,6 +55,8 @@ export interface DocumentSearchRequest {
   status?: string
   // Document ID filter for filtering by specific documents
   document_ids?: string[]
+  // Full context mode - use full document content when token count allows
+  use_full_context?: boolean
 }
 
 export interface DocumentSearchResponse {
