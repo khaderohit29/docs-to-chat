@@ -72,6 +72,7 @@ export interface DocumentSearchResponse {
   results: DocumentSearchResult[]
   total: number
   ai_response?: string
+  query_type?: 'full_context' | 'vector' | 'conversation_only'
   errors?: string[]
 }
 

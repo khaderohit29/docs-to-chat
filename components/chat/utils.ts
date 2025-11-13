@@ -4,28 +4,38 @@ export const cls = (...c: (string | boolean | undefined)[]): string =>
 export function timeAgo(date: string | Date): string {
   const d = typeof date === "string" ? new Date(date) : date;
   const now = new Date();
-  const sec = Math.max(1, Math.floor((now.getTime() - d.getTime()) / 1000));
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  const ranges: Array<[number, Intl.RelativeTimeFormatUnit]> = [
-    [60, "seconds"], [3600, "minutes"], [86400, "hours"],
-    [604800, "days"], [2629800, "weeks"], [31557600, "months"],
-  ];
-  let unit: Intl.RelativeTimeFormatUnit = "years";
-  let value = -Math.floor(sec / 31557600);
-  for (const [limit, u] of ranges) {
-    if (sec < limit) {
-      unit = u;
-      const div =
-        unit === "seconds" ? 1 :
-        limit / (unit === "minutes" ? 60 :
-        unit === "hours" ? 3600 :
-        unit === "days" ? 86400 :
-        unit === "weeks" ? 604800 : 2629800);
-      value = -Math.floor(sec / div);
-      break;
-    }
+  const diffMs = now.getTime() - d.getTime();
+  
+  // Handle invalid dates
+  if (isNaN(diffMs) || diffMs < 0) {
+    return "just now";
   }
-  return rtf.format(value, unit);
+  
+  const diffSeconds = Math.floor(diffMs / 1000);
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  const diffHours = Math.floor(diffMinutes / 60);
+  const diffDays = Math.floor(diffHours / 24);
+  const diffWeeks = Math.floor(diffDays / 7);
+  const diffMonths = Math.floor(diffDays / 30);
+  const diffYears = Math.floor(diffDays / 365);
+  
+  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  
+  if (diffSeconds < 60) {
+    return rtf.format(-diffSeconds, "second");
+  } else if (diffMinutes < 60) {
+    return rtf.format(-diffMinutes, "minute");
+  } else if (diffHours < 24) {
+    return rtf.format(-diffHours, "hour");
+  } else if (diffDays < 7) {
+    return rtf.format(-diffDays, "day");
+  } else if (diffWeeks < 4) {
+    return rtf.format(-diffWeeks, "week");
+  } else if (diffMonths < 12) {
+    return rtf.format(-diffMonths, "month");
+  } else {
+    return rtf.format(-diffYears, "year");
+  }
 }
 
 export const makeId = (p: string): string => `${p}${Math.random().toString(36).slice(2, 10)}`;

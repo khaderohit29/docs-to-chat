@@ -154,53 +154,97 @@ class ConversationMemoryService:
         return f"{base_prompt}\n{history_section}\n\nQuery: {query}\nAnswer: "
     
     @staticmethod
-    def is_conversation_only_query(query: str) -> bool:
+    def is_conversation_only_query(query: str, conversation_history: Optional[List[ConversationMessage]] = None) -> bool:
         """
         Determine if a query is conversation-focused and doesn't need document context.
         
-        Examples: "summarize the previous answer", "what did you say about X?", 
-        "can you explain that again?", "tell me more about what we discussed"
+        Only returns True if the query explicitly references the conversation itself,
+        not just any question that might need document search.
+        
+        Examples of conversation-only:
+        - "summarize the previous answer"
+        - "what did you say about X?"
+        - "can you explain that again?"
+        - "tell me more about what we discussed"
+        
+        Examples that need document search (even with conversation keywords):
+        - "what were the moderator instructions" (asks about documents, not conversation)
+        - "what is the conclusion" (could be asking about documents)
         
         Args:
             query: The user query to analyze
+            conversation_history: Optional conversation history to check if query references it
             
         Returns:
-            True if query appears to be conversation-only, False if it needs document context
+            True if query explicitly references conversation, False if it needs document context
         """
         if not query or not query.strip():
             return False
         
         query_lower = query.lower().strip()
         
-        # Keywords/phrases that indicate conversation-only queries
-        conversation_keywords = [
-            'summarize', 'summary', 'summarise', 'summaries', 'conclusion', 'conclusions',
-            'previous answer', 'previous response', 'what you said', 'what did you say',
-            'explain that', 'explain again', 'clarify that', 'elaborate on that',
-            'tell me more about what', 'what we discussed', 'our conversation',
-            'can you repeat', 'can you rephrase', 'what was your answer',
-            'remind me', 'recall', 'remember when', 'earlier you said',
-            'in your previous', 'you mentioned', 'you said that',
-            'based on our conversation', 'from our discussion', 'what is the conclusion'
-            
+        # STRICT: Only phrases that explicitly reference the conversation/previous responses
+        # These must be present as complete phrases, not just keywords
+        explicit_conversation_phrases = [
+            'previous answer',
+            'previous response', 
+            'what you said',
+            'what did you say',
+            'what we discussed',
+            'our conversation',
+            'what was your answer',
+            'you mentioned',
+            'you said that',
+            'earlier you said',
+            'in your previous',
+            'based on our conversation',
+            'from our discussion',
+            'can you repeat',
+            'can you rephrase',
+            'explain that again',
+            'clarify that again',
+            'elaborate on that again',
         ]
         
-        # Check if query starts with or contains conversation keywords
-        for keyword in conversation_keywords:
-            if keyword in query_lower:
+        # Check for explicit conversation references (must be exact phrase match)
+        for phrase in explicit_conversation_phrases:
+            if phrase in query_lower:
                 return True
         
-        # Check for questions about the conversation itself
-        conversation_question_patterns = [
-            r'^what (did|does|was|were)',
-            r'^can you (explain|clarify|repeat|rephrase)',
-            r'^tell me (more|again)',
-            r'^(remind|recall|remember)',
+        # STRICT patterns: Only match if query explicitly references conversation
+        # These patterns require conversation-specific language
+        strict_conversation_patterns = [
+            r'^summarize (the )?(previous|your|our) (answer|response|conversation|discussion)',
+            r'^what (did|does) (you|we) (say|discuss|talk about)',
+            r'^can you (explain|clarify|repeat|rephrase) (that|what you said|the previous)',
+            r'^tell me (more )?about (what (we|you) (discussed|said)|our conversation)',
+            r'^(remind|recall|remember) (me )?(what (we|you) (discussed|said)|our conversation)',
         ]
         
-        for pattern in conversation_question_patterns:
-            if re.match(pattern, query_lower):
+        for pattern in strict_conversation_patterns:
+            if re.search(pattern, query_lower):
                 return True
+        
+        # If query asks about something specific that wasn't mentioned in conversation,
+        # it likely needs document search (e.g., "what were the moderator instructions")
+        # This is a heuristic: if query has specific terms that aren't in conversation history,
+        # it's probably asking about documents
+        if conversation_history:
+            history_text = ConversationMemoryService.format_conversation_history(conversation_history)
+            if history_text:
+                # Extract key terms from query (nouns, important words)
+                query_words = set(re.findall(r'\b\w{4,}\b', query_lower))  # Words 4+ chars
+                history_words = set(re.findall(r'\b\w{4,}\b', history_text.lower()))
+                
+                # If query has significant terms not in conversation, likely needs document search
+                new_terms = query_words - history_words
+                # Filter out common words
+                common_words = {'what', 'were', 'the', 'that', 'this', 'about', 'more', 'tell', 'can', 'you', 'your', 'from', 'with', 'have', 'been', 'will', 'would', 'could', 'should'}
+                new_terms = new_terms - common_words
+                
+                if len(new_terms) >= 2:
+                    logger.debug(f"Query has new terms not in conversation: {new_terms}, likely needs document search")
+                    return False
         
         return False
     

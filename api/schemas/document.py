@@ -249,6 +249,7 @@ class DocumentSearchResponse(BaseModel):
     results: List[DocumentSearchResult]
     total: int
     ai_response: Optional[str] = None
+    query_type: Optional[str] = Field(None, description="Type of query: 'full_context', 'vector', or 'conversation_only'")
     errors: List[str] = Field(default_factory=list)
     
     model_config = ConfigDict(from_attributes=True)

@@ -597,6 +597,7 @@ async def search_documents(
             results=document_results,
             total=result.get("total_results", 0),
             ai_response=result.get("ai_response"),
+            query_type=result.get("query_type"),
             errors=[],
         )
         

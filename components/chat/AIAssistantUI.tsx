@@ -238,13 +238,16 @@ export default function AIAssistantUI() {
       })
 
       // Add optimistic assistant message immediately
+      // Hide sources for full_context and conversation_only queries
+      const shouldShowSources = result.query_type === 'vector'
       const tempAssistantMessageId = `temp-assistant-${Date.now()}`
       const optimisticAssistantMessage = {
         id: tempAssistantMessageId,
         conversationId: conversationId!,
         role: "assistant" as const,
         content: result.ai_response || "I couldn't find relevant information for your query.",
-        searchResults: result.results || [],
+        searchResults: shouldShowSources ? (result.results || []) : [],
+        queryType: result.query_type,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }
@@ -272,7 +275,8 @@ export default function AIAssistantUI() {
         body: JSON.stringify({
           role: "assistant",
           content: result.ai_response || "I couldn't find relevant information for your query.",
-          searchResults: result.results || [],
+          searchResults: shouldShowSources ? (result.results || []) : [],
+          queryType: result.query_type,
         }),
       })
 

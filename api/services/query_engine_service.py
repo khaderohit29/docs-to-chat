@@ -646,7 +646,11 @@ class RouterQueryEngine:
         filters.pop('force_sql_mode', None)
         
         # Check if this is a conversation-only query (doesn't need document context)
-        is_conversation_only = conversation_memory_service.is_conversation_only_query(query_str)
+        # Pass conversation history to make detection more accurate
+        is_conversation_only = conversation_memory_service.is_conversation_only_query(
+            query_str, 
+            conversation_history
+        )
         
         if is_conversation_only and conversation_memory_service.should_include_history(conversation_history):
             logger.info(f"Detected conversation-only query - using conversation history only (no document retrieval)")
