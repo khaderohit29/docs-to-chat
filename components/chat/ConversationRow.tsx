@@ -1,34 +1,41 @@
-import React from "react";
-import { Star, FileText } from "lucide-react";
+import React, { useState } from "react";
+import { Trash2, FileText } from "lucide-react";
 import { cls, timeAgo } from "./utils";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import type { ConversationWithMessages } from "@/lib/types/api";
 
-interface Conversation {
-  id: string;
-  title: string;
-  updatedAt: string;
-  preview: string;
-  pinned: boolean;
-  messages?: Array<{
-    role: string;
-    searchResults?: unknown[];
-  }>;
-  messageCount?: number;
-}
+type Conversation = ConversationWithMessages;
 
 interface ConversationRowProps {
   data: Conversation;
   active: boolean;
   onSelect: () => void;
-  onTogglePin: () => void;
+  onDelete: () => void;
   showMeta?: boolean;
 }
 
-export default function ConversationRow({ data, active, onSelect, onTogglePin, showMeta }: ConversationRowProps) {
+export default function ConversationRow({ data, active, onSelect, onDelete, showMeta }: ConversationRowProps) {
+  const [open, setOpen] = useState(false);
   const count = Array.isArray(data.messages) ? data.messages.length : data.messageCount;
   
   // Check if conversation has search results
   const hasSearchResults = Array.isArray(data.messages) && 
     data.messages.some(m => m.role === 'assistant' && m.searchResults && Array.isArray(m.searchResults) && m.searchResults.length > 0);
+  
+  const handleDelete = () => {
+    onDelete();
+    setOpen(false);
+  };
   
   return (
     <div className="group relative">
@@ -58,27 +65,38 @@ export default function ConversationRow({ data, active, onSelect, onTogglePin, s
             </div>
           )}
         </div>
-        <div
-          onClick={(e) => {
-            e.stopPropagation();
-            onTogglePin();
-          }}
-          title={data.pinned ? "Unpin" : "Pin"}
-          className="rounded-md p-1 text-zinc-500 opacity-0 transition group-hover:opacity-100 hover:bg-zinc-200/50 dark:text-zinc-300 dark:hover:bg-zinc-700/60"
-          aria-label={data.pinned ? "Unpin conversation" : "Pin conversation"}
-        >
-          {data.pinned ? (
-            <Star className="h-4 w-4 fill-zinc-800 text-zinc-800 dark:fill-zinc-200 dark:text-zinc-200" />
-          ) : (
-            <Star className="h-4 w-4" />
-          )}
-        </div>
+        <AlertDialog open={open} onOpenChange={setOpen}>
+          <AlertDialogTrigger asChild>
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
+              title="Delete conversation"
+              className="rounded-md p-1 text-zinc-500 opacity-0 transition group-hover:opacity-100 hover:bg-red-100 hover:text-red-600 dark:text-zinc-300 dark:hover:bg-red-900/30 dark:hover:text-red-400 cursor-pointer"
+              aria-label="Delete conversation"
+            >
+              <Trash2 className="h-4 w-4" />
+            </div>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete conversation?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete "{data.title}"? This action cannot be undone and all messages in this conversation will be permanently deleted.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel className="cursor-pointer">Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleDelete}
+                className="bg-destructive hover:bg-destructive/90 focus:ring-destructive/20 dark:bg-destructive/60 dark:hover:bg-destructive/70 text-white cursor-pointer"
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </button>
-
-      <div className="pointer-events-none absolute left-[calc(100%+6px)] top-1 hidden w-64 rounded-xl border border-zinc-200 bg-white p-3 text-xs text-zinc-700 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 md:group-hover:block">
-        <div className="line-clamp-6 whitespace-pre-wrap">{data.preview}</div>
-      </div>
     </div>
   );
 }
-

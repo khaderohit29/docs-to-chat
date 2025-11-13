@@ -75,7 +75,6 @@ interface ComposerProps {
 }
 
 export interface ComposerHandle {
-  insertTemplate: (templateContent: string) => void;
   focus: () => void;
 }
 
@@ -191,17 +190,6 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
   useImperativeHandle(
     ref,
     () => ({
-      insertTemplate: (templateContent: string) => {
-        setValue((prev) => {
-          const newValue = prev ? `${prev}\n\n${templateContent}` : templateContent
-          setTimeout(() => {
-            inputRef.current?.focus()
-            const length = newValue.length
-            inputRef.current?.setSelectionRange(length, length)
-          }, 0)
-          return newValue
-        })
-      },
       focus: () => {
         inputRef.current?.focus()
       },

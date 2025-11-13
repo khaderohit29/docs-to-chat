@@ -2,13 +2,9 @@
 import { motion, AnimatePresence } from "framer-motion"
 import { X, SearchIcon, Plus, Clock } from "lucide-react"
 import { useState, useEffect, useMemo } from "react"
+import type { ConversationWithMessages } from "@/lib/types/api"
 
-interface Conversation {
-  id: string;
-  title: string;
-  updatedAt: string;
-  preview: string;
-}
+type Conversation = ConversationWithMessages
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -16,7 +12,6 @@ interface SearchModalProps {
   conversations: Conversation[];
   selectedId?: string | null;
   onSelect: (id: string) => void;
-  togglePin: (id: string) => void;
   createNewChat: () => void;
 }
 
@@ -39,7 +34,6 @@ export default function SearchModal({
   conversations,
   selectedId,
   onSelect,
-  togglePin,
   createNewChat,
 }: SearchModalProps) {
   const [query, setQuery] = useState("")
@@ -47,7 +41,7 @@ export default function SearchModal({
   const filteredConversations = useMemo(() => {
     if (!query.trim()) return conversations
     const q = query.toLowerCase()
-    return conversations.filter((c) => c.title.toLowerCase().includes(q) || c.preview.toLowerCase().includes(q))
+    return conversations.filter((c) => c.title.toLowerCase().includes(q))
   }, [conversations, query])
 
   const groupedConversations = useMemo(() => {
@@ -59,9 +53,14 @@ export default function SearchModal({
     }
 
     filteredConversations
-      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+      .sort((a, b) => {
+        const dateA = a.updatedAt instanceof Date ? a.updatedAt : new Date(a.updatedAt)
+        const dateB = b.updatedAt instanceof Date ? b.updatedAt : new Date(b.updatedAt)
+        return dateB.getTime() - dateA.getTime()
+      })
       .forEach((conv) => {
-        const group = getTimeGroup(conv.updatedAt)
+        const dateStr = conv.updatedAt instanceof Date ? conv.updatedAt.toISOString() : String(conv.updatedAt)
+        const group = getTimeGroup(dateStr)
         groups[group].push(conv)
       })
 
@@ -157,7 +156,6 @@ export default function SearchModal({
                           <Clock className="h-4 w-4 text-zinc-400 shrink-0" />
                           <div className="min-w-0 flex-1">
                             <div className="truncate font-medium">{conv.title}</div>
-                            <div className="truncate text-sm text-zinc-500 dark:text-zinc-400">{conv.preview}</div>
                           </div>
                         </button>
                       ))}

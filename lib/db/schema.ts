@@ -171,6 +171,48 @@ export const accountRelations = relations(account, ({ one }) => ({
 
 export const metadataOptionsRelations = relations(metadataOptions, () => ({}));
 
+// Conversations table
+export const conversations = pgTable('conversations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  title: text('title').notNull(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+}, (table) => ({
+  userIdIdx: index('idx_conversations_user_id').on(table.userId),
+  updatedAtIdx: index('idx_conversations_updated_at').on(table.updatedAt),
+}));
+
+// Messages table
+export const messages = pgTable('messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  conversationId: uuid('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  role: varchar('role', { length: 20 }).notNull(), // 'user' or 'assistant'
+  content: text('content').notNull(),
+  searchResults: jsonb('search_results').notNull().default([]),
+}, (table) => ({
+  conversationIdIdx: index('idx_messages_conversation_id').on(table.conversationId),
+  createdAtIdx: index('idx_messages_created_at').on(table.createdAt),
+}));
+
+// Relations
+export const conversationsRelations = relations(conversations, ({ one, many }) => ({
+  user: one(user, {
+    fields: [conversations.userId],
+    references: [user.id],
+  }),
+  messages: many(messages),
+}));
+
+export const messagesRelations = relations(messages, ({ one }) => ({
+  conversation: one(conversations, {
+    fields: [messages.conversationId],
+    references: [conversations.id],
+  }),
+}));
+
 // Export types
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
@@ -183,4 +225,10 @@ export type NewDocumentChunk = typeof documentChunks.$inferInsert;
 
 export type MetadataOption = typeof metadataOptions.$inferSelect;
 export type NewMetadataOption = typeof metadataOptions.$inferInsert;
+
+export type Conversation = typeof conversations.$inferSelect;
+export type NewConversation = typeof conversations.$inferInsert;
+
+export type Message = typeof messages.$inferSelect;
+export type NewMessage = typeof messages.$inferInsert;
 

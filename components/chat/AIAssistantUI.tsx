@@ -4,40 +4,27 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { Calendar, LayoutGrid, MoreHorizontal } from "lucide-react"
 import Sidebar from "./Sidebar"
 import Header from "./Header"
-import ChatPane, { ChatPaneHandle } from "./ChatPane"
+import ChatPane from "./ChatPane"
 import GhostIconButton from "./GhostIconButton"
-import { INITIAL_CONVERSATIONS, INITIAL_TEMPLATES, INITIAL_FOLDERS, Conversation, Template } from "./mockData"
-import { DocumentSearchResult } from "@/lib/types/api"
+import {
+  useConversations,
+  useConversation,
+  useCreateConversation,
+  useDeleteConversation,
+  useCreateMessage,
+  useUpdateConversation,
+  useSearchDocuments,
+} from "@/lib/hooks/api"
+import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 export default function AIAssistantUI() {
-
-
+  const queryClient = useQueryClient()
+  
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState<{
-    pinned: boolean;
-    recent: boolean;
-    folders: boolean;
-    templates: boolean;
-  }>({ pinned: true, recent: false, folders: true, templates: true })
-  
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("sidebar-collapsed")
-      if (raw) {
-        setCollapsed(JSON.parse(raw))
-      }
-    } catch { }
-  }, [])
-  
-  useEffect(() => {
-    try {
-      localStorage.setItem("sidebar-collapsed", JSON.stringify(collapsed))
-    } catch { }
-  }, [collapsed])
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
-  // Load sidebarCollapsed state from localStorage after mount (client-side only)
   useEffect(() => {
     try {
       const saved = localStorage.getItem("sidebar-collapsed-state")
@@ -53,18 +40,40 @@ export default function AIAssistantUI() {
     } catch { }
   }, [sidebarCollapsed])
 
-  const [conversations, setConversations] = useState<Conversation[]>(INITIAL_CONVERSATIONS)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [templates, setTemplates] = useState<Template[]>(INITIAL_TEMPLATES)
-
   const [query, setQuery] = useState("")
   const searchRef = useRef<HTMLInputElement>(null)
 
   const [isThinking, setIsThinking] = useState(false)
-  const [thinkingConvId, setThinkingConvId] = useState<string | null>(null)
-  
-  // Document filters state
   const [documentFilters, setDocumentFilters] = useState<string[]>([])
+
+  // Fetch conversations - only show those with messages
+  const { data: conversationsData } = useConversations()
+  const allConversations = conversationsData?.conversations || []
+
+  // Fetch selected conversation with messages
+  const { data: conversationData } = useConversation(selectedId)
+  const selectedConversation = conversationData?.conversation || null
+
+  // Mutations
+  const createConversation = useCreateConversation()
+  const deleteConversation = useDeleteConversation()
+  const createMessage = useCreateMessage()
+  const updateConversation = useUpdateConversation()
+  const searchDocuments = useSearchDocuments()
+  
+  // Helper function to generate title from user query
+  const generateTitleFromQuery = useCallback((query: string): string => {
+    const words = query.trim().split(/\s+/)
+    const firstFewWords = words.slice(0, 6).join(' ')
+    return firstFewWords.length > 50 ? firstFewWords.substring(0, 47) + '...' : firstFewWords || 'New Chat'
+  }, [])
+
+  const createNewChat = useCallback(() => {
+    // Just set selectedId to null - conversation will be created when first message is sent
+    setSelectedId(null)
+    setSidebarOpen(false)
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,148 +92,126 @@ export default function AIAssistantUI() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [sidebarOpen, conversations])
-
-  useEffect(() => {
-    if (!selectedId && conversations.length > 0) {
-      createNewChat()
-    }
-  }, [])
+  }, [sidebarOpen, createNewChat])
 
   const filtered = useMemo(() => {
-    if (!query.trim()) return conversations
+    if (!query.trim()) return allConversations
     const q = query.toLowerCase()
-    return conversations.filter((c) => c.title.toLowerCase().includes(q) || c.preview.toLowerCase().includes(q))
-  }, [conversations, query])
+    return allConversations.filter((c) => c.title.toLowerCase().includes(q))
+  }, [allConversations, query])
 
-  const pinned = filtered.filter((c) => c.pinned).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
-
-  const recent = filtered
-    .filter((c) => !c.pinned)
-    .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
-    .slice(0, 10)
-
-
-
-  const togglePin = useCallback((id: string) => {
-    setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)))
-  }, [])
-
-  const createNewChat = useCallback(() => {
-    const id = Math.random().toString(36).slice(2)
-    const item: Conversation = {
-      id,
-      title: "New Chat",
-      updatedAt: new Date().toISOString(),
-      messageCount: 0,
-      preview: "Say hello to start...",
-      pinned: false,
-      folder: "Work Projects",
-      messages: [], 
+  const handleDeleteConversation = useCallback(async (id: string) => {
+    try {
+      // If deleting the selected conversation, clear selection
+      if (id === selectedId) {
+        const otherConversations = allConversations.filter((c: { id: string }) => c.id !== id)
+        setSelectedId(otherConversations[0]?.id || null)
+      }
+      
+      await deleteConversation.mutateAsync(id)
+      toast.success("Conversation deleted")
+    } catch (error) {
+      toast.error("Failed to delete conversation")
+      console.error("Error deleting conversation:", error)
     }
-    setConversations((prev) => [item, ...prev])
-    setSelectedId(id)
-    setSidebarOpen(false)
-  }, [])
+  }, [deleteConversation, selectedId, allConversations])
 
+  const sendMessage = useCallback(async (content: string) => {
+    if (!content.trim()) return
 
+    let conversationId = selectedId
 
-  const sendMessage = useCallback((convId: string, content: string | null, aiResponse: string | null, searchResults?: DocumentSearchResult[]) => {
-    const now = new Date().toISOString()
-
-    if (content && content.trim()) {
-      const userMsg = { 
-        id: Math.random().toString(36).slice(2), 
-        role: "user" as const, 
-        content, 
-        createdAt: now 
+    try {
+      // If no conversation selected, create one with title from query
+      if (!conversationId) {
+        const title = generateTitleFromQuery(content)
+        const result = await createConversation.mutateAsync({ title })
+        conversationId = result.conversation.id
+        setSelectedId(conversationId)
       }
 
-      setConversations((prev) =>
-        prev.map((c) => {
-          if (c.id !== convId) return c
-          const msgs = [...(c.messages || []), userMsg]
-          return {
-            ...c,
-            messages: msgs,
-            updatedAt: now,
-            messageCount: msgs.length,
-            preview: content.slice(0, 80),
-          }
-        }),
-      )
-    }
-    if (aiResponse) {
-      const asstMsg = {
-        id: Math.random().toString(36).slice(2),
-        role: "assistant" as const,
-        content: aiResponse,
+      // Optimistically add user message to UI
+      const tempUserMessageId = `temp-${Date.now()}`
+      const optimisticUserMessage = {
+        id: tempUserMessageId,
+        conversationId: conversationId!,
+        role: "user" as const,
+        content,
+        searchResults: [],
         createdAt: new Date().toISOString(),
-        searchResults: searchResults || [],
+        updatedAt: new Date().toISOString(),
       }
 
-      setConversations((prev) =>
-        prev.map((c) => {
-          if (c.id !== convId) return c
-          const msgs = [...(c.messages || []), asstMsg]
+      // Update cache optimistically
+      queryClient.setQueryData(['conversations', conversationId], (old: any) => {
+        if (!old) {
+          // If conversation doesn't exist in cache yet, create it
           return {
-            ...c,
-            messages: msgs,
-            updatedAt: new Date().toISOString(),
-            messageCount: msgs.length,
-            preview: asstMsg.content.slice(0, 80),
+            conversation: {
+              id: conversationId,
+              title: generateTitleFromQuery(content),
+              userId: '',
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+              messages: [optimisticUserMessage]
+            }
           }
-        }),
-      )
-    }
-  }, [])
-
-  const editMessage = useCallback((convId: string, messageId: string, newContent: string) => {
-    const now = new Date().toISOString()
-    setConversations((prev) =>
-      prev.map((c) => {
-        if (c.id !== convId) return c
-        const msgs = (c.messages || []).map((m) =>
-          m.id === messageId ? { ...m, content: newContent, editedAt: now } : m,
-        )
-        return {
-          ...c,
-          messages: msgs,
-          preview: msgs[msgs.length - 1]?.content?.slice(0, 80) || c.preview,
         }
-      }),
-    )
-  }, [])
+        return {
+          conversation: {
+            ...old.conversation,
+            messages: [...(old.conversation.messages || []), optimisticUserMessage]
+          }
+        }
+      })
 
-  const resendMessage = useCallback((convId: string, messageId: string) => {
-    setConversations((prev) => {
-      const conv = prev.find((c) => c.id === convId)
-      const msg = conv?.messages?.find((m) => m.id === messageId)
-      if (!msg) return prev
+      // Create user message in database
+      await createMessage.mutateAsync({
+        conversationId: conversationId!,
+        role: "user",
+        content,
+      })
 
-      // Re-send the message by triggering a new send
-      sendMessage(convId, msg.content, null)
-      return prev
-    })
-  }, [sendMessage])
+      // Update conversation title if this is a new conversation (just created)
+      // We know it's new if selectedId was null before
+      if (!selectedId) {
+        const title = generateTitleFromQuery(content)
+        await updateConversation.mutateAsync({
+          conversationId: conversationId!,
+          title,
+        })
+      }
 
-  const pauseThinking = useCallback(() => {
-    setIsThinking(false)
-    setThinkingConvId(null)
-  }, [])
+      // Start AI response
+      setIsThinking(true)
 
-  const handleUseTemplate = useCallback((template: Template) => {
-    if (composerRef.current) {
-      composerRef.current.insertTemplate(template.content)
+      // Search documents and get AI response
+      const result = await searchDocuments.mutateAsync({
+        query: content,
+        limit: 10,
+        document_ids: documentFilters.length > 0 ? documentFilters : undefined,
+      })
+
+      // Create assistant message
+      await createMessage.mutateAsync({
+        conversationId: conversationId!,
+        role: "assistant",
+        content: result.ai_response || "I couldn't find relevant information for your query.",
+        searchResults: result.results || [],
+      })
+    } catch (error) {
+      toast.error("Failed to send message")
+      console.error("Error sending message:", error)
+      
+      // Rollback optimistic update on error
+      if (conversationId) {
+        queryClient.invalidateQueries({ queryKey: ['conversations', conversationId] })
+      }
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+    } finally {
+      setIsThinking(false)
     }
-  }, [])
-
-  const composerRef = useRef<ChatPaneHandle>(null)
-
-  const selected = useMemo(() =>
-    conversations.find((c) => c.id === selectedId) || null,
-    [conversations, selectedId]
-  )
+  }, [selectedId, createConversation, createMessage, updateConversation, searchDocuments, documentFilters, queryClient, generateTitleFromQuery])
 
   return (
     <div className="h-screen w-full bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
@@ -249,25 +236,16 @@ export default function AIAssistantUI() {
         <Sidebar
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
-
-          collapsed={collapsed}
-          setCollapsed={setCollapsed}
           sidebarCollapsed={sidebarCollapsed}
           setSidebarCollapsed={setSidebarCollapsed}
-          conversations={conversations}
-          pinned={pinned}
-          recent={recent}
-
+          conversations={filtered}
           selectedId={selectedId}
           onSelect={(id) => setSelectedId(id)}
-          togglePin={togglePin}
+          onDeleteConversation={handleDeleteConversation}
           query={query}
           setQuery={setQuery}
           searchRef={searchRef}
           createNewChat={createNewChat}
-          templates={templates}
-          setTemplates={setTemplates}
-          onUseTemplate={handleUseTemplate}
         />
 
         <main className="relative flex min-w-0 flex-1 flex-col">
@@ -280,20 +258,9 @@ export default function AIAssistantUI() {
             onClearFilters={() => setDocumentFilters([])}
           />
           <ChatPane
-            ref={composerRef}
-            conversation={selected}
-            onSend={async (content, aiResponse, searchResults) => {
-              if (selected) {
-                await Promise.resolve(sendMessage(selected.id, content || null, aiResponse || null, searchResults))
-              }
-            }}
-            onEditMessage={(messageId, newContent) => selected && editMessage(selected.id, messageId, newContent)}
-            onResendMessage={(messageId) => selected && resendMessage(selected.id, messageId)}
-            isThinking={isThinking && thinkingConvId === selected?.id}
-            onPauseThinking={pauseThinking}
-            setIsThinking={setIsThinking}
-            setThinkingConvId={setThinkingConvId}
-            conversationId={selected?.id}
+            conversation={selectedConversation}
+            onSend={sendMessage}
+            isThinking={isThinking}
             documentFilters={documentFilters}
             onDocumentFiltersChange={setDocumentFilters}
             onClearFilters={() => setDocumentFilters([])}
@@ -303,4 +270,3 @@ export default function AIAssistantUI() {
     </div>
   )
 }
-

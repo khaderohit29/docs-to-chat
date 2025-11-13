@@ -212,5 +212,50 @@ export interface HealthResponse {
   version: string
 }
 
+// ============================================================================
+// CONVERSATION TYPES
+// ============================================================================
+
+// Base types from Drizzle ORM (re-exported for convenience)
+import type { Conversation as DrizzleConversation, Message as DrizzleMessage } from '@/lib/db'
+
+// API-specific types that extend or transform Drizzle types
+export interface ConversationWithMessages extends DrizzleConversation {
+  messages?: DrizzleMessage[]
+  messageCount?: number
+}
+
+// Re-export Drizzle types with their original names
+export type Conversation = DrizzleConversation
+export type Message = DrizzleMessage
+
+export interface ConversationsResponse {
+  conversations: ConversationWithMessages[]
+}
+
+export interface ConversationResponse {
+  conversation: ConversationWithMessages
+}
+
+export interface CreateConversationRequest {
+  title: string
+}
+
+export interface UpdateConversationRequest {
+  conversationId: string
+  title: string
+}
+
+export interface CreateMessageRequest {
+  conversationId: string
+  role: 'user' | 'assistant'
+  content: string
+  searchResults?: any[]
+}
+
+export interface MessageResponse {
+  message: Message
+}
+
 
 

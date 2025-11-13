@@ -262,3 +262,5 @@ FastAPI Backend → /api/auth/jwks → Better Auth
 5. ✅ Backend verifies JWT using public keys from `/jwks`
 
 
+
+

@@ -18,6 +18,13 @@ import type {
   MetadataOptionResponse,
   MetadataOptionsResponse,
   UpdateMetadataOptionRequest,
+  ConversationWithMessages,
+  ConversationsResponse,
+  ConversationResponse,
+  CreateConversationRequest,
+  UpdateConversationRequest,
+  CreateMessageRequest,
+  MessageResponse,
 } from '@/lib/types/api'
 
 // Re-export all imported types for convenience
@@ -37,12 +44,21 @@ export type {
   MetadataOptionResponse,
   MetadataOptionsResponse,
   UpdateMetadataOptionRequest,
+  ConversationWithMessages,
+  ConversationsResponse,
+  ConversationResponse,
+  CreateConversationRequest,
+  UpdateConversationRequest,
+  CreateMessageRequest,
+  MessageResponse,
 }
 
 // Re-export additional types from centralized location
 export type {
   DocumentSearchResult,
   MetadataOption,
+  Conversation,
+  Message,
 } from '@/lib/types/api'
 
 // ============================================================================
@@ -57,6 +73,8 @@ export const queryKeys = {
   users: ['admin', 'users'] as const,
   usersWithSearch: (searchQuery: string) => ['admin', 'users', searchQuery] as const,
   documents: ['documents'] as const,
+  conversations: ['conversations'] as const,
+  conversation: (id: string) => ['conversations', id] as const,
 } as const
 
 // ============================================================================
@@ -694,6 +712,141 @@ export function useDeleteDocument() {
     onSuccess: () => {
       // Invalidate documents queries to refetch
       queryClient.invalidateQueries({ queryKey: queryKeys.documents })
+    },
+  })
+}
+
+// ============================================================================
+// CONVERSATION HOOKS
+// ============================================================================
+
+/**
+ * Hook to fetch all conversations for the current user
+ */
+export function useConversations() {
+  return useQuery<ConversationsResponse, Error>({
+    queryKey: queryKeys.conversations,
+    queryFn: async () => {
+      const response = await fetch('/api/conversations', {
+        credentials: 'include',
+      })
+      return handleApiResponse<ConversationsResponse>(response, 'Failed to fetch conversations')
+    },
+    staleTime: 30 * 1000, // 30 seconds
+    gcTime: 2 * 60 * 1000, // 2 minutes
+  })
+}
+
+/**
+ * Hook to fetch a single conversation with its messages
+ */
+export function useConversation(conversationId: string | null) {
+  return useQuery<ConversationResponse, Error>({
+    queryKey: queryKeys.conversation(conversationId || ''),
+    queryFn: async () => {
+      if (!conversationId) throw new Error('Conversation ID is required')
+      const response = await fetch(`/api/conversations/${conversationId}`, {
+        credentials: 'include',
+      })
+      return handleApiResponse<ConversationResponse>(response, 'Failed to fetch conversation')
+    },
+    enabled: !!conversationId,
+    staleTime: 10 * 1000, // 10 seconds
+    gcTime: 2 * 60 * 1000, // 2 minutes
+  })
+}
+
+/**
+ * Hook to create a new conversation
+ */
+export function useCreateConversation() {
+  const queryClient = useQueryClient()
+
+  return useMutation<ConversationResponse, Error, CreateConversationRequest>({
+    mutationFn: async (request) => {
+      const response = await fetch('/api/conversations', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(request),
+      })
+      return handleApiResponse<ConversationResponse>(response, 'Failed to create conversation')
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations })
+    },
+  })
+}
+
+/**
+ * Hook to update a conversation
+ */
+export function useUpdateConversation() {
+  const queryClient = useQueryClient()
+
+  return useMutation<ConversationResponse, Error, UpdateConversationRequest>({
+    mutationFn: async ({ conversationId, ...data }) => {
+      const response = await fetch(`/api/conversations/${conversationId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(data),
+      })
+      return handleApiResponse<ConversationResponse>(response, 'Failed to update conversation')
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations })
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversation(variables.conversationId) })
+    },
+  })
+}
+
+/**
+ * Hook to delete a conversation
+ */
+export function useDeleteConversation() {
+  const queryClient = useQueryClient()
+
+  return useMutation<{ success: boolean }, Error, string>({
+    mutationFn: async (conversationId) => {
+      const response = await fetch(`/api/conversations/${conversationId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      return handleApiResponse<{ success: boolean }>(response, 'Failed to delete conversation')
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations })
+    },
+  })
+}
+
+/**
+ * Hook to create a message in a conversation
+ */
+export function useCreateMessage() {
+  const queryClient = useQueryClient()
+
+  return useMutation<MessageResponse, Error, CreateMessageRequest>({
+    mutationFn: async ({ conversationId, ...data }) => {
+      const response = await fetch(`/api/conversations/${conversationId}/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(data),
+      })
+      return handleApiResponse<MessageResponse>(response, 'Failed to create message')
+    },
+    onSuccess: (_, variables) => {
+      // Invalidate both conversations list and specific conversation
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations })
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversation(variables.conversationId) })
     },
   })
 }

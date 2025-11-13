@@ -1,13 +1,13 @@
 "use client"
 
-import { useState, forwardRef, useImperativeHandle, useRef } from "react"
+import { forwardRef } from "react"
 import { motion } from "framer-motion"
-import { Pencil, RefreshCw, Check, X, Filter, FileText } from "lucide-react"
+import { Filter, FileText } from "lucide-react"
 import Message from "./Message"
-import Composer, { ComposerHandle } from "./Composer"
-import { cls, timeAgo } from "./utils"
+import Composer from "./Composer"
+import { timeAgo } from "./utils"
 import { MorphingText } from "./MorphingText"
-import { useSearchDocuments, useGetAllDocuments } from "@/lib/hooks/api"
+import { useGetAllDocuments } from "@/lib/hooks/api"
 import { Streamdown } from "streamdown"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -16,24 +16,9 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import { DocumentSearchResult } from "@/lib/types/api"
+import type { ConversationWithMessages } from "@/lib/types/api"
 
-interface Message {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  createdAt: string;
-  editedAt?: string;
-  searchResults?: DocumentSearchResult[];
-}
-
-interface Conversation {
-  id: string;
-  title: string;
-  updatedAt: string;
-  messageCount?: number;
-  messages?: Message[];
-}
+type Conversation = ConversationWithMessages
 
 interface DocumentDetails {
   id: string;
@@ -50,24 +35,14 @@ interface DocumentDetails {
 
 interface ChatPaneProps {
   conversation: Conversation | null;
-  onSend?: (content: string | null, aiResponse?: string | null, searchResults?: DocumentSearchResult[]) => Promise<void>;
-  onEditMessage?: (messageId: string, newContent: string) => void;
-  onResendMessage?: (messageId: string) => void;
+  onSend?: (content: string) => Promise<void>;
   isThinking?: boolean;
-  onPauseThinking?: () => void;
-  setIsThinking?: (thinking: boolean) => void;
-  setThinkingConvId?: (id: string | null) => void;
-  conversationId?: string | null;
   documentFilters?: string[];
   onDocumentFiltersChange?: (filters: string[]) => void;
   onClearFilters?: () => void;
 }
 
-export interface ChatPaneHandle {
-  insertTemplate: (templateContent: string) => void;
-}
-
-function ThinkingMessage({ onPause }: { onPause?: () => void }) {
+function ThinkingMessage() {
   return (
     <motion.div 
       initial={{ opacity: 0, y: 10 }}
@@ -98,31 +73,17 @@ function ThinkingMessage({ onPause }: { onPause?: () => void }) {
   )
 }
 
-const ChatPane = forwardRef<ChatPaneHandle, ChatPaneProps>(function ChatPane(
+const ChatPane = forwardRef<HTMLDivElement, ChatPaneProps>(function ChatPane(
   { 
     conversation, 
     onSend, 
-    onEditMessage, 
-    onResendMessage, 
     isThinking, 
-    onPauseThinking, 
-    setIsThinking, 
-    setThinkingConvId, 
-    conversationId,
     documentFilters = [],
     onDocumentFiltersChange,
     onClearFilters
   },
   ref,
 ) {
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [draft, setDraft] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [metadataFilters, setMetadataFilters] = useState<Record<string, string | string[]>>({})
-  const [sqlMode, setSqlMode] = useState(false)
-  const composerRef = useRef<ComposerHandle>(null)
-  
-  const searchDocuments = useSearchDocuments()
   const { data: documentsData } = useGetAllDocuments()
   
   // Get document details for display
@@ -143,52 +104,23 @@ const ChatPane = forwardRef<ChatPaneHandle, ChatPaneProps>(function ChatPane(
     }
   }
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      insertTemplate: (templateContent: string) => {
-        composerRef.current?.insertTemplate(templateContent)
-      },
-    }),
-    [],
-  )
-
-  if (!conversation) return null
-
-  const messages = Array.isArray(conversation.messages) ? conversation.messages : []
-  const count = messages.length || conversation.messageCount || 0
-
-  function startEdit(m: Message) {
-    setEditingId(m.id)
-    setDraft(m.content)
-  }
-  function cancelEdit() {
-    setEditingId(null)
-    setDraft("")
-  }
-  function saveEdit() {
-    if (!editingId) return
-    onEditMessage?.(editingId, draft)
-    cancelEdit()
-  }
-  function saveAndResend() {
-    if (!editingId) return
-    onEditMessage?.(editingId, draft)
-    onResendMessage?.(editingId)
-    cancelEdit()
-  }
+  const messages = conversation ? (Array.isArray(conversation.messages) ? conversation.messages : []) : []
+  const count = messages.length
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col" ref={ref}>
       <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
         <div className="mx-auto max-w-3xl space-y-5">
-          <div className="mb-2 text-3xl font-serif tracking-tight sm:text-4xl md:text-5xl">
-            <span className="block leading-[1.05] font-sans text-2xl">{conversation.title}</span>
-          </div>
-          <div className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
-            Updated {timeAgo(conversation.updatedAt)} · {count} messages
-          </div>
-
+          {conversation && (
+            <>
+              <div className="mb-2 text-3xl font-serif tracking-tight sm:text-4xl md:text-5xl">
+                <span className="block leading-[1.05] font-sans text-2xl">{conversation.title}</span>
+              </div>
+              <div className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
+                Updated {timeAgo(conversation.updatedAt instanceof Date ? conversation.updatedAt.toISOString() : String(conversation.updatedAt))} · {count} messages
+              </div>
+            </>
+          )}
 
         {messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16">
@@ -302,96 +234,28 @@ const ChatPane = forwardRef<ChatPaneHandle, ChatPaneProps>(function ChatPane(
           <>
             {messages.map((m) => (
               <div key={m.id} className="space-y-2">
-                {editingId === m.id ? (
-                  <div className={cls("rounded-2xl border p-2", "border-zinc-200 dark:border-zinc-800")}>
-                    <textarea
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                      className="w-full resize-y rounded-xl bg-transparent p-2 text-sm outline-none"
-                      rows={3}
-                    />
-                    <div className="mt-2 flex items-center gap-2">
-                      <button
-                        onClick={saveEdit}
-                        className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-3 py-1.5 text-xs text-white dark:bg-white dark:text-zinc-900"
-                      >
-                        <Check className="h-3.5 w-3.5" /> Save
-                      </button>
-                      <button
-                        onClick={saveAndResend}
-                        className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" /> Save & Resend
-                      </button>
-                      <button
-                        onClick={cancelEdit}
-                        className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs"
-                      >
-                        <X className="h-3.5 w-3.5" /> Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <Message role={m.role} searchResults={m.searchResults}>
-                    <Streamdown parseIncompleteMarkdown={true}>{m.content}</Streamdown>
-                  </Message>
-                )}
+                <Message 
+                  role={m.role as "user" | "assistant"} 
+                  searchResults={m.searchResults as any}
+                >
+                  <Streamdown parseIncompleteMarkdown={true}>{m.content}</Streamdown>
+                </Message>
               </div>
             ))}
-            {isThinking && <ThinkingMessage onPause={onPauseThinking} />}
+            {isThinking && <ThinkingMessage />}
           </>
         )}
         </div>
       </div>
 
       <Composer
-        ref={composerRef}
         documentFilters={documentFilters}
         onDocumentFiltersChange={onDocumentFiltersChange}
-        onSend={async (text) => {
-          if (!text.trim()) return
-          setBusy(true)
-          
-          // OPTIMISTIC UI: Add user message immediately
-          await onSend?.(text, null, [])
-          
-          setIsThinking?.(true)
-          setThinkingConvId?.(conversationId || null)
-          
-          try {
-            // Search documents and get AI response with metadata filters and document filters
-            const result = await searchDocuments.mutateAsync({
-              query: text,
-              limit: 10,
-              ...metadataFilters,
-              document_ids: documentFilters.length > 0 ? documentFilters : undefined,
-              force_sql_mode: sqlMode
-            })
-            
-            // Add AI response after receiving it
-            await onSend?.(
-              null, 
-              result.ai_response || "I couldn't find relevant information for your query.",
-              result.results || []
-            )
-          } catch (error) {
-            console.error('Search error:', error)
-            await onSend?.(null, "Sorry, I encountered an error while searching. Please try again.", [])
-          } finally {
-            setBusy(false)
-            setIsThinking?.(false)
-            setThinkingConvId?.(null)
-          }
-        }}
-        busy={busy}
-        filters={metadataFilters}
-        onFiltersChange={setMetadataFilters}
-        sqlMode={sqlMode}
-        onSqlModeChange={() => setSqlMode(!sqlMode)}
+        onSend={onSend}
+        busy={isThinking || false}
       />
     </div>
   )
 })
 
 export default ChatPane
-

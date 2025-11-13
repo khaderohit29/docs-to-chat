@@ -5,52 +5,28 @@ import {
   PanelLeftOpen,
   SearchIcon,
   Plus,
-  Star,
-  Clock,
-  FolderIcon,
-  FileText,
-  Settings,
   Asterisk,
 } from "lucide-react"
-import SidebarSection from "./SidebarSection"
 import ConversationRow from "./ConversationRow"
-import TemplateRow from "./TemplateRow"
-import CreateTemplateModal from "./CreateTemplateModal"
 import SearchModal from "./SearchModal"
-import SettingsPopover from "./SettingsPopover"
 import { cls } from "./utils"
 import { useState } from "react"
-import { Conversation, Template } from "./mockData"
+
+import type { ConversationWithMessages } from "@/lib/types/api"
+
+type Conversation = ConversationWithMessages
 
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
-  collapsed: {
-    pinned: boolean;
-    recent: boolean;
-    folders: boolean;
-    templates: boolean;
-  };
-  setCollapsed: (collapsed: {
-    pinned: boolean;
-    recent: boolean;
-    folders: boolean;
-    templates: boolean;
-  }) => void;
   conversations: Conversation[];
-  pinned: Conversation[];
-  recent: Conversation[];
   selectedId?: string | null;
   onSelect: (id: string) => void;
-  togglePin: (id: string) => void;
+  onDeleteConversation: (id: string) => void;
   query: string;
   setQuery: (query: string) => void;
   searchRef: React.RefObject<HTMLInputElement | null>;
-  createFolder?: (name: string) => void;
   createNewChat: () => void;
-  templates?: Template[];
-  setTemplates?: (templates: Template[]) => void;
-  onUseTemplate?: (template: Template) => void;
   sidebarCollapsed?: boolean;
   setSidebarCollapsed?: (collapsed: boolean) => void;
 }
@@ -58,88 +34,18 @@ interface SidebarProps {
 export default function Sidebar({
   open,
   onClose,
-  collapsed,
-  setCollapsed,
   conversations,
-  pinned,
-  recent,
   selectedId,
   onSelect,
-  togglePin,
+  onDeleteConversation,
   query,
   setQuery,
   searchRef,
-  createFolder,
   createNewChat,
-  templates = [],
-  setTemplates = () => {},
-  onUseTemplate = () => {},
   sidebarCollapsed = false,
   setSidebarCollapsed = () => {},
 }: SidebarProps) {
-  const [showCreateTemplateModal, setShowCreateTemplateModal] = useState(false)
-  const [editingTemplate, setEditingTemplate] = useState<Template | null>(null)
   const [showSearchModal, setShowSearchModal] = useState(false)
-
-  const getConversationsByFolder = (folderName: string) => {
-    return conversations.filter((conv) => conv.folder === folderName)
-  }
-
-  const handleCreateFolder = (folderName: string) => {
-    createFolder?.(folderName)
-  }
-
-  const handleDeleteFolder = (folderName: string) => {
-    const updatedConversations = conversations.map((conv) =>
-      conv.folder === folderName ? { ...conv, folder: null } : conv,
-    )
-    console.log("Delete folder:", folderName, "Updated conversations:", updatedConversations)
-  }
-
-  const handleRenameFolder = (oldName: string, newName: string) => {
-    const updatedConversations = conversations.map((conv) =>
-      conv.folder === oldName ? { ...conv, folder: newName } : conv,
-    )
-    console.log("Rename folder:", oldName, "to", newName, "Updated conversations:", updatedConversations)
-  }
-
-  const handleCreateTemplate = (templateData: Template) => {
-    if (editingTemplate) {
-      const updatedTemplates = templates.map((t) =>
-        t.id === editingTemplate.id ? { ...templateData, id: editingTemplate.id } : t,
-      )
-      setTemplates(updatedTemplates)
-      setEditingTemplate(null)
-    } else {
-      const newTemplate: Template = {
-        ...templateData,
-        id: Date.now().toString(),
-      }
-      setTemplates([...templates, newTemplate])
-    }
-    setShowCreateTemplateModal(false)
-  }
-
-  const handleEditTemplate = (template: Template) => {
-    setEditingTemplate(template)
-    setShowCreateTemplateModal(true)
-  }
-
-  const handleRenameTemplate = (templateId: string, newName: string) => {
-    const updatedTemplates = templates.map((t) =>
-      t.id === templateId ? { ...t, name: newName, updatedAt: new Date().toISOString() } : t,
-    )
-    setTemplates(updatedTemplates)
-  }
-
-  const handleDeleteTemplate = (templateId: string) => {
-    const updatedTemplates = templates.filter((t) => t.id !== templateId)
-    setTemplates(updatedTemplates)
-  }
-
-  const handleUseTemplate = (template: Template) => {
-    onUseTemplate(template)
-  }
 
   if (sidebarCollapsed) {
     return (
@@ -176,24 +82,6 @@ export default function Sidebar({
           >
             <SearchIcon className="h-5 w-5" />
           </button>
-
-          <button
-            className="rounded-xl p-2 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-zinc-800"
-            title="Folders"
-          >
-            <FolderIcon className="h-5 w-5" />
-          </button>
-
-          <div className="mt-auto mb-4">
-            <SettingsPopover>
-              <button
-                className="rounded-xl p-2 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-zinc-800"
-                title="Settings"
-              >
-                <Settings className="h-5 w-5" />
-              </button>
-            </SettingsPopover>
-          </div>
         </div>
       </motion.aside>
     )
@@ -283,103 +171,26 @@ export default function Sidebar({
               </button>
             </div>
 
-            <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-4">
-              <SidebarSection
-                icon={<Star className="h-4 w-4" />}
-                title="PINNED CHATS" 
-                collapsed={collapsed.pinned}
-                onToggle={() => setCollapsed({ ...collapsed, pinned: !collapsed.pinned })}
-              >
-                {pinned.length === 0 ? (
-                  <div className="select-none rounded-lg border border-dashed border-zinc-200 px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                    Pin important threads for quick access.
-                  </div>
-                ) : (
-                  pinned.map((c) => (
-                    <ConversationRow
-                      key={c.id}
-                      data={c}
-                      active={c.id === selectedId}
-                      onSelect={() => onSelect(c.id)}
-                      onTogglePin={() => togglePin(c.id)}
-                    />
-                  ))
-                )}
-              </SidebarSection>
-
-              <SidebarSection
-                icon={<Clock className="h-4 w-4" />}
-                title="RECENT"
-                collapsed={collapsed.recent}
-                onToggle={() => setCollapsed({ ...collapsed, recent: !collapsed.recent })}
-              >
-                {recent.length === 0 ? (
-                  <div className="select-none rounded-lg border border-dashed border-zinc-200 px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                    No conversations yet. Start a new one!
-                  </div>
-                ) : (
-                  recent.map((c) => (
-                    <ConversationRow
-                      key={c.id}
-                      data={c}
-                      active={c.id === selectedId}
-                      onSelect={() => onSelect(c.id)}
-                      onTogglePin={() => togglePin(c.id)}
-                      showMeta
-                    />
-                  ))
-                )}
-              </SidebarSection>
-
-
-              <SidebarSection
-                icon={<FileText className="h-4 w-4" />}
-                title="TEMPLATES"
-                collapsed={collapsed.templates}
-                onToggle={() => setCollapsed({ ...collapsed, templates: !collapsed.templates })}
-              >
-                <div className="-mx-1">
-                  <button
-                    onClick={() => setShowCreateTemplateModal(true)}
-                    className="mb-2 inline-flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                  >
-                    <Plus className="h-4 w-4" /> Create template
-                  </button>
-
-                  {(Array.isArray(templates) ? templates : []).map((template) => (
-                    <TemplateRow
-                      key={template.id}
-                      template={template}
-                      onUseTemplate={handleUseTemplate}
-                      onEditTemplate={handleEditTemplate}
-                      onRenameTemplate={handleRenameTemplate}
-                      onDeleteTemplate={handleDeleteTemplate}
-                    />
-                  ))}
-
-                  {(!templates || templates.length === 0) && (
-                    <div className="select-none rounded-lg border border-dashed border-zinc-200 px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                      No templates yet. Create your first prompt template.
-                    </div>
-                  )}
+            <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-4">
+              {conversations.length === 0 ? (
+                <div className="select-none rounded-lg border border-dashed border-zinc-200 px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                  No conversations yet. Start a new one!
                 </div>
-              </SidebarSection>
+              ) : (
+                conversations.map((c) => (
+                  <ConversationRow
+                    key={c.id}
+                    data={c}
+                    active={c.id === selectedId}
+                    onSelect={() => onSelect(c.id)}
+                    onDelete={() => onDeleteConversation(c.id)}
+                    showMeta
+                  />
+                ))
+              )}
             </nav>
-
-
           </motion.aside>
       </AnimatePresence>
-
-
-      <CreateTemplateModal
-        isOpen={showCreateTemplateModal}
-        onClose={() => {
-          setShowCreateTemplateModal(false)
-          setEditingTemplate(null)
-        }}
-        onCreateTemplate={handleCreateTemplate}
-        editingTemplate={editingTemplate}
-      />
 
       <SearchModal
         isOpen={showSearchModal}
@@ -387,10 +198,8 @@ export default function Sidebar({
         conversations={conversations}
         selectedId={selectedId}
         onSelect={onSelect}
-        togglePin={togglePin}
         createNewChat={createNewChat}
       />
     </>
   )
 }
-
