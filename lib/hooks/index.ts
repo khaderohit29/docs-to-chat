@@ -13,14 +13,26 @@ export * from './api'
 // - useGenerateDescription
 // - useAnonymizeContent (also exported as useAnonymize for backward compatibility)
 // - useMetadataOptions
-// - useMetadataOptionsByCategory
 // - useCreateMetadataOption
-// - useUpdateMetadataOption
 // - useDeleteMetadataOption
-// - useHealthCheck
 // - useFilterOptions
-// - useSearchWithFilters
 // - useGetAllDocuments
+// - useDocuments
+// - useUpdateDocument
+// - useDeleteDocument
+// - useConversations
+// - useConversation
+// - useCreateConversation
+// - useUpdateConversation
+// - useDeleteConversation
+// - useCreateMessage
+// - useUsers
+// - useCreateUser
+// - useUpdateUser
+// - useUpdateUserRole
+// - useUpdateUserStatus
+// - useDeleteUser
+// - useUpdateUserPassword
 
 // ============================================================================
 // QUERY CLIENT CONFIGURATION
@@ -64,7 +76,6 @@ export function createQueryClient() {
  */
 export const QUERY_KEYS = {
   metadataOptions: ['metadata-options'] as const,
-  health: ['health'] as const,
   search: (query: string, filters: any) => ['search', query, filters] as const,
 } as const
 

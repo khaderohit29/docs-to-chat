@@ -14,7 +14,6 @@ import type {
   ExtractMetadataResponse,
   GenerateDescriptionRequest,
   GenerateDescriptionResponse,
-  HealthResponse,
   MetadataOptionResponse,
   MetadataOptionsResponse,
   UpdateMetadataOptionRequest,
@@ -40,7 +39,6 @@ export type {
   ExtractMetadataResponse,
   GenerateDescriptionRequest,
   GenerateDescriptionResponse,
-  HealthResponse,
   MetadataOptionResponse,
   MetadataOptionsResponse,
   UpdateMetadataOptionRequest,
@@ -51,14 +49,8 @@ export type {
   UpdateConversationRequest,
   CreateMessageRequest,
   MessageResponse,
-}
-
-// Re-export additional types from centralized location
-export type {
   DocumentSearchResult,
   MetadataOption,
-  Conversation,
-  Message,
 } from '@/lib/types/api'
 
 // ============================================================================
@@ -67,8 +59,6 @@ export type {
 
 export const queryKeys = {
   metadataOptions: ['metadata-options'] as const,
-  metadataOptionsByCategory: (category: string) => ['metadata-options', category] as const,
-  health: ['health'] as const,
   search: ['search'] as const,
   users: ['admin', 'users'] as const,
   usersWithSearch: (searchQuery: string) => ['admin', 'users', searchQuery] as const,
@@ -197,25 +187,6 @@ export function useMetadataOptions() {
 }
 
 /**
- * Hook to fetch metadata options by category
- */
-export function useMetadataOptionsByCategory(category: string) {
-  return useQuery<{ success: boolean; category: string; options: string[]; errors?: string[] }, Error>({
-    queryKey: queryKeys.metadataOptionsByCategory(category),
-    queryFn: async () => {
-      const response = await authorizedFetch(`${getApiUrl('metadataOptions')}/${category}`)
-      return handleApiResponse<{ success: boolean; category: string; options: string[]; errors?: string[] }>(
-        response,
-        `Failed to fetch metadata options for category ${category}`
-      )
-    },
-    enabled: !!category,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    gcTime: 10 * 60 * 1000, // 10 minutes
-  })
-}
-
-/**
  * Hook to create a new metadata option
  */
 export function useCreateMetadataOption() {
@@ -232,31 +203,6 @@ export function useCreateMetadataOption() {
       })
 
       return handleApiResponse<MetadataOptionResponse>(response, 'Failed to create metadata option')
-    },
-    onSuccess: () => {
-      // Invalidate metadata options queries to refetch
-      queryClient.invalidateQueries({ queryKey: queryKeys.metadataOptions })
-    },
-  })
-}
-
-/**
- * Hook to update a metadata option
- */
-export function useUpdateMetadataOption(optionId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation<MetadataOptionResponse, Error, UpdateMetadataOptionRequest>({
-    mutationFn: async (request) => {
-      const response = await authorizedFetch(`${getApiUrl('metadataOptions')}/${optionId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(request),
-      })
-
-      return handleApiResponse<MetadataOptionResponse>(response, 'Failed to update metadata option')
     },
     onSuccess: () => {
       // Invalidate metadata options queries to refetch
@@ -283,22 +229,6 @@ export function useDeleteMetadataOption() {
       // Invalidate metadata options queries to refetch
       queryClient.invalidateQueries({ queryKey: queryKeys.metadataOptions })
     },
-  })
-}
-
-/**
- * Hook to check API health
- */
-export function useHealthCheck() {
-  return useQuery<HealthResponse, Error>({
-    queryKey: queryKeys.health,
-    queryFn: async () => {
-      // Health check is typically a public endpoint, so we use regular fetch
-      const response = await fetch(getApiUrl('health'))
-      return handleApiResponse<HealthResponse>(response, 'Health check failed')
-    },
-    refetchInterval: 30 * 1000, // Check every 30 seconds
-    staleTime: 10 * 1000, // 10 seconds
   })
 }
 
@@ -332,28 +262,6 @@ export function useFilterOptions() {
     },
     isLoading,
     error,
-  }
-}
-
-/**
- * Hook to search with filters (convenience wrapper)
- */
-export function useSearchWithFilters() {
-  const searchMutation = useSearchDocuments()
-
-  const searchWithFilters = (query: string, filters: Partial<DocumentSearchRequest>, limit = 10) => {
-    return searchMutation.mutateAsync({
-      query,
-      limit,
-      ...filters,  // Spread filters directly into request
-    })
-  }
-
-  return {
-    searchWithFilters,
-    isLoading: searchMutation.isPending,
-    error: searchMutation.error,
-    data: searchMutation.data,
   }
 }
 

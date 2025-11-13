@@ -204,30 +204,20 @@ export interface MetadataOptionResponse {
 }
 
 // ============================================================================
-// HEALTH CHECK TYPES
-// ============================================================================
-
-export interface HealthResponse {
-  status: string
-  version: string
-}
-
-// ============================================================================
 // CONVERSATION TYPES
 // ============================================================================
 
-// Base types from Drizzle ORM (re-exported for convenience)
-import type { Conversation as DrizzleConversation, Message as DrizzleMessage } from '@/lib/db'
+// Import Drizzle types directly
+import type { Conversation, Message } from '@/lib/db'
 
-// API-specific types that extend or transform Drizzle types
-export interface ConversationWithMessages extends DrizzleConversation {
-  messages?: DrizzleMessage[]
+// API-specific types that extend Drizzle types
+export interface ConversationWithMessages extends Conversation {
+  messages?: Message[]
   messageCount?: number
 }
 
-// Re-export Drizzle types with their original names
-export type Conversation = DrizzleConversation
-export type Message = DrizzleMessage
+// Re-export Drizzle types for convenience
+export type { Conversation, Message }
 
 export interface ConversationsResponse {
   conversations: ConversationWithMessages[]
