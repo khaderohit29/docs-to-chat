@@ -751,8 +751,9 @@ export function useConversation(conversationId: string | null) {
       return handleApiResponse<ConversationResponse>(response, 'Failed to fetch conversation')
     },
     enabled: !!conversationId,
-    staleTime: 10 * 1000, // 10 seconds
-    gcTime: 2 * 60 * 1000, // 2 minutes
+    staleTime: 30 * 1000, // 30 seconds - increased to prevent aggressive refetching
+    gcTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnWindowFocus: false, // Prevent refetch on window focus during active chat
   })
 }
 

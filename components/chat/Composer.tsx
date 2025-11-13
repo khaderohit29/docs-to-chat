@@ -198,7 +198,7 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
   )
 
   async function handleSend() {
-    if (!value.trim() || sending) return
+    if (!value.trim() || sending || busy) return
     
     // Stop recording if active
     if (isRecording && recognitionRef.current) {
@@ -207,11 +207,20 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
     }
     
     const messageToSend = value
+    // Clear input immediately for instant feedback
+    setValue("")
     setSending(true)
-    setValue("") // Clear immediately after capturing the value
+    
     try {
       await onSend?.(messageToSend)
-      inputRef.current?.focus()
+      // Refocus input after sending
+      setTimeout(() => {
+        inputRef.current?.focus()
+      }, 0)
+    } catch (error) {
+      // Restore value on error
+      setValue(messageToSend)
+      console.error("Error sending message:", error)
     } finally {
       setSending(false)
     }

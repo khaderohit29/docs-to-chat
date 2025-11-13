@@ -1,6 +1,6 @@
 "use client"
 
-import { forwardRef } from "react"
+import { forwardRef, useEffect, useRef } from "react"
 import { motion } from "framer-motion"
 import { Filter, FileText } from "lucide-react"
 import Message from "./Message"
@@ -45,23 +45,23 @@ interface ChatPaneProps {
 function ThinkingMessage() {
   return (
     <motion.div 
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 5 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
+      transition={{ duration: 0.15, ease: "easeOut" }}
       className="flex items-center gap-3 justify-start w-full"
     >
       <motion.div 
-        initial={{ scale: 0 }}
+        initial={{ scale: 0.8 }}
         animate={{ scale: 1 }}
-        transition={{ duration: 0.2, delay: 0.1 }}
+        transition={{ duration: 0.15 }}
         className="grid h-7 w-7 place-items-center rounded-full bg-zinc-900 text-[10px] font-bold text-white dark:bg-white dark:text-zinc-900 shrink-0"
       >
         AI
       </motion.div>
       <motion.div
-        initial={{ scale: 0.95 }}
+        initial={{ scale: 0.98 }}
         animate={{ scale: 1 }}
-        transition={{ duration: 0.2 }}
+        transition={{ duration: 0.15 }}
         className="flex-1 min-w-0 flex items-center"
       >
         <MorphingText
@@ -85,6 +85,8 @@ const ChatPane = forwardRef<HTMLDivElement, ChatPaneProps>(function ChatPane(
   ref,
 ) {
   const { data: documentsData } = useGetAllDocuments()
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
   
   // Get document details for display
   const getDocumentDetails = (docId: string): DocumentDetails | null => {
@@ -107,9 +109,25 @@ const ChatPane = forwardRef<HTMLDivElement, ChatPaneProps>(function ChatPane(
   const messages = conversation ? (Array.isArray(conversation.messages) ? conversation.messages : []) : []
   const count = messages.length
 
+  // Auto-scroll to bottom when messages change or when thinking
+  useEffect(() => {
+    // Use requestAnimationFrame for smoother scroll performance
+    const scrollToBottom = () => {
+      if (messagesEndRef.current) {
+        messagesEndRef.current.scrollIntoView({ behavior: "smooth", block: "end" })
+      }
+    }
+    
+    const timeoutId = setTimeout(() => {
+      requestAnimationFrame(scrollToBottom)
+    }, 50) // Small delay to ensure DOM has updated
+
+    return () => clearTimeout(timeoutId)
+  }, [messages.length, isThinking])
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col" ref={ref}>
-      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8" ref={scrollContainerRef}>
         <div className="mx-auto max-w-3xl space-y-5">
           {conversation && (
             <>
@@ -243,6 +261,8 @@ const ChatPane = forwardRef<HTMLDivElement, ChatPaneProps>(function ChatPane(
               </div>
             ))}
             {isThinking && <ThinkingMessage />}
+            {/* Invisible div to scroll to */}
+            <div ref={messagesEndRef} />
           </>
         )}
         </div>

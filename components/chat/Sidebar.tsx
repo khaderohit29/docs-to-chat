@@ -116,10 +116,8 @@ export default function Sidebar({
         >
             <div className="flex items-center gap-2 border-b border-zinc-200/60 px-3 py-3 dark:border-zinc-800">
               <div className="flex items-center gap-2">
-                <div className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-500 text-white shadow-sm dark:from-zinc-200 dark:to-zinc-300 dark:text-zinc-900">
-                  <Asterisk className="h-4 w-4" />
-                </div>
-                <div className="text-sm font-semibold tracking-tight">Quantum</div>
+                
+                <div className="text-xl font-semibold tracking-tight">Quantum</div>
               </div>
               <div className="ml-auto flex items-center gap-1">
                 <button
@@ -139,6 +137,16 @@ export default function Sidebar({
                   <PanelLeftClose className="h-5 w-5" />
                 </button>
               </div>
+            </div>
+            
+            <div className="px-3 pt-3">
+              <button
+                onClick={createNewChat}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-white dark:text-zinc-900"
+                title="New Chat (⌘N)"
+              >
+                <Plus className="h-4 w-4" /> Start New Chat
+              </button>
             </div>
 
             <div className="px-3 pt-3">
@@ -161,15 +169,6 @@ export default function Sidebar({
               </div>
             </div>
 
-            <div className="px-3 pt-3">
-              <button
-                onClick={createNewChat}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-white dark:text-zinc-900"
-                title="New Chat (⌘N)"
-              >
-                <Plus className="h-4 w-4" /> Start New Chat
-              </button>
-            </div>
 
             <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-4">
               {conversations.length === 0 ? (

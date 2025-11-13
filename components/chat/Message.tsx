@@ -30,25 +30,25 @@ export default function Message({ role, children, searchResults }: MessageProps)
   
   return (
     <motion.div 
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 5 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
+      transition={{ duration: 0.2, ease: "easeOut" }}
       className={cls("flex gap-3", isUser ? "justify-end" : "justify-start")}
     >
       {!isUser && (
         <motion.div 
-          initial={{ scale: 0 }}
+          initial={{ scale: 0.8 }}
           animate={{ scale: 1 }}
-          transition={{ duration: 0.2, delay: 0.1 }}
+          transition={{ duration: 0.15 }}
           className="mt-0.5 grid h-7 w-7 place-items-center rounded-full bg-zinc-900 text-[10px] font-bold text-white dark:bg-white dark:text-zinc-900 shrink-0"
         >
           AI
         </motion.div>
       )}
       <motion.div
-        initial={{ scale: 0.95 }}
+        initial={{ scale: 0.98 }}
         animate={{ scale: 1 }}
-        transition={{ duration: 0.2 }}
+        transition={{ duration: 0.15 }}
         className={cls(
           "max-w-[80%] rounded-2xl px-4 py-2.5 text-sm shadow-sm transition-all duration-200",
           isUser
@@ -126,9 +126,9 @@ export default function Message({ role, children, searchResults }: MessageProps)
       </motion.div>
       {isUser && (
         <motion.div 
-          initial={{ scale: 0 }}
+          initial={{ scale: 0.8 }}
           animate={{ scale: 1 }}
-          transition={{ duration: 0.2, delay: 0.1 }}
+          transition={{ duration: 0.15 }}
           className="mt-0.5 grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground text-[10px] font-semibold shadow-sm shrink-0 ring-1 ring-ring/20"
         >
           JD

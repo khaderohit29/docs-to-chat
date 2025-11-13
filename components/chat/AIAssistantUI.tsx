@@ -120,6 +120,10 @@ export default function AIAssistantUI() {
     if (!content.trim()) return
 
     let conversationId = selectedId
+    const isNewConversation = !conversationId
+
+    // Start thinking immediately for instant feedback
+    setIsThinking(true)
 
     try {
       // If no conversation selected, create one with title from query
@@ -130,8 +134,8 @@ export default function AIAssistantUI() {
         setSelectedId(conversationId)
       }
 
-      // Optimistically add user message to UI
-      const tempUserMessageId = `temp-${Date.now()}`
+      // Optimistically add user message to UI immediately
+      const tempUserMessageId = `temp-user-${Date.now()}`
       const optimisticUserMessage = {
         id: tempUserMessageId,
         conversationId: conversationId!,
@@ -142,7 +146,7 @@ export default function AIAssistantUI() {
         updatedAt: new Date().toISOString(),
       }
 
-      // Update cache optimistically
+      // Update cache optimistically for immediate UI feedback
       queryClient.setQueryData(['conversations', conversationId], (old: any) => {
         if (!old) {
           // If conversation doesn't exist in cache yet, create it
@@ -165,25 +169,46 @@ export default function AIAssistantUI() {
         }
       })
 
-      // Create user message in database
-      await createMessage.mutateAsync({
-        conversationId: conversationId!,
-        role: "user",
-        content,
+      // Create user message in database (without triggering invalidation yet)
+      const userMessageResponse = await fetch(`/api/conversations/${conversationId}/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          role: "user",
+          content,
+        }),
       })
 
-      // Update conversation title if this is a new conversation (just created)
-      // We know it's new if selectedId was null before
-      if (!selectedId) {
+      if (!userMessageResponse.ok) {
+        throw new Error('Failed to create user message')
+      }
+
+      const userData = await userMessageResponse.json()
+      
+      // Update the optimistic message with the real one from server
+      queryClient.setQueryData(['conversations', conversationId], (old: any) => {
+        if (!old) return old
+        return {
+          conversation: {
+            ...old.conversation,
+            messages: old.conversation.messages.map((msg: any) => 
+              msg.id === tempUserMessageId ? userData.message : msg
+            )
+          }
+        }
+      })
+
+      // Update conversation title if this is a new conversation
+      if (isNewConversation) {
         const title = generateTitleFromQuery(content)
         await updateConversation.mutateAsync({
           conversationId: conversationId!,
           title,
         })
       }
-
-      // Start AI response
-      setIsThinking(true)
 
       // Search documents and get AI response
       const result = await searchDocuments.mutateAsync({
@@ -192,13 +217,67 @@ export default function AIAssistantUI() {
         document_ids: documentFilters.length > 0 ? documentFilters : undefined,
       })
 
-      // Create assistant message
-      await createMessage.mutateAsync({
+      // Add optimistic assistant message immediately
+      const tempAssistantMessageId = `temp-assistant-${Date.now()}`
+      const optimisticAssistantMessage = {
+        id: tempAssistantMessageId,
         conversationId: conversationId!,
-        role: "assistant",
+        role: "assistant" as const,
         content: result.ai_response || "I couldn't find relevant information for your query.",
         searchResults: result.results || [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+
+      queryClient.setQueryData(['conversations', conversationId], (old: any) => {
+        if (!old) return old
+        return {
+          conversation: {
+            ...old.conversation,
+            messages: [...(old.conversation.messages || []), optimisticAssistantMessage]
+          }
+        }
       })
+
+      // Stop thinking as soon as we have the response
+      setIsThinking(false)
+
+      // Create assistant message in database
+      const assistantMessageResponse = await fetch(`/api/conversations/${conversationId}/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          role: "assistant",
+          content: result.ai_response || "I couldn't find relevant information for your query.",
+          searchResults: result.results || [],
+        }),
+      })
+
+      if (!assistantMessageResponse.ok) {
+        throw new Error('Failed to create assistant message')
+      }
+
+      const assistantData = await assistantMessageResponse.json()
+
+      // Replace optimistic assistant message with real one
+      queryClient.setQueryData(['conversations', conversationId], (old: any) => {
+        if (!old) return old
+        return {
+          conversation: {
+            ...old.conversation,
+            messages: old.conversation.messages.map((msg: any) => 
+              msg.id === tempAssistantMessageId ? assistantData.message : msg
+            )
+          }
+        }
+      })
+
+      // Finally, invalidate to sync with server (but UI already updated)
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['conversations', conversationId] })
     } catch (error) {
       toast.error("Failed to send message")
       console.error("Error sending message:", error)
@@ -208,10 +287,9 @@ export default function AIAssistantUI() {
         queryClient.invalidateQueries({ queryKey: ['conversations', conversationId] })
       }
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
-    } finally {
       setIsThinking(false)
     }
-  }, [selectedId, createConversation, createMessage, updateConversation, searchDocuments, documentFilters, queryClient, generateTitleFromQuery])
+  }, [selectedId, createConversation, updateConversation, searchDocuments, documentFilters, queryClient, generateTitleFromQuery])
 
   return (
     <div className="h-screen w-full bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
