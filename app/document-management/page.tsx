@@ -2,8 +2,9 @@
 
 import { useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
 import { useSession } from "@/lib/auth-client"
-import { FileText, Loader2, AlertTriangle } from "lucide-react"
+import { FileText, Loader2, AlertTriangle, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import AuthButton from "@/components/auth/auth-button"
 import {
@@ -43,7 +44,7 @@ export default function DocumentManagementPage() {
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null)
 
   // TanStack Query hooks
-  const { data: documentsResponse, isLoading, error } = useDocuments()
+  const { data: documentsResponse, isLoading, error, refetch: refetchDocuments } = useDocuments()
   const updateDocumentMutation = useUpdateDocument()
   const deleteDocumentMutation = useDeleteDocument()
 
@@ -129,7 +130,21 @@ export default function DocumentManagementPage() {
                 : "View and manage your documents with detailed insights"}
             </p>
           </div>
-          <AuthButton />
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => {
+                refetchDocuments()
+                toast.success("Refreshing documents...")
+              }}
+              disabled={isLoading}
+              title="Refresh documents"
+            >
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+            </Button>
+            <AuthButton />
+          </div>
         </div>
       </div>
 

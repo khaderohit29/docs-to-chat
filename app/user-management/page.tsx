@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useSession } from "@/lib/auth-client"
-import { Plus, Users, Loader2 } from "lucide-react"
+import { Plus, Users, Loader2, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import AuthButton from "@/components/auth/auth-button"
 import {
@@ -99,8 +99,8 @@ export default function AdminPage() {
   })
 
   // TanStack Query hooks
-  const { data: usersResponse, isLoading: loading, error: usersError } = useUsers()
-  const { data: statisticsResponse } = useUserStatistics()
+  const { data: usersResponse, isLoading: loading, error: usersError, refetch: refetchUsers } = useUsers()
+  const { data: statisticsResponse, refetch: refetchStatistics } = useUserStatistics()
   const createUserMutation = useCreateUser()
   const updateUserMutation = useUpdateUser()
   const updateUserRoleMutation = useUpdateUserRole()
@@ -305,8 +305,20 @@ export default function AdminPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-           
-          <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => {
+                refetchUsers()
+                refetchStatistics()
+                toast.success("Refreshing users...")
+              }}
+              disabled={loading}
+              title="Refresh users"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            </Button>
+            <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
             <DialogTrigger asChild>
               <Button>
                 <Plus className="h-4 w-4 mr-2" />

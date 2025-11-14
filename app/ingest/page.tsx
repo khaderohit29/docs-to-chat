@@ -20,6 +20,15 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { Jargon, IngestForm } from "@/components/ingest/types"
 import AuthButton from "@/components/auth/auth-button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
 
 export default function IngestPage() {
   const [queryClient] = React.useState(() => new QueryClient())
@@ -60,6 +69,9 @@ export default function IngestPage() {
     Array<{ id: string; kind: "info" | "success" | "error"; message: string; createdAt: number }>
   >([])
 
+  const [showSuccessDialog, setShowSuccessDialog] = React.useState(false)
+  const [submittedDocumentId, setSubmittedDocumentId] = React.useState<string | null>(null)
+
   const pushActivity = React.useCallback((kind: "info" | "success" | "error", message: string) => {
     const now = Date.now()
     setActivity((prev) => [{ id: now.toString(), kind, message, createdAt: now }, ...prev].slice(0, 50))
@@ -71,6 +83,35 @@ export default function IngestPage() {
   const submit = useSubmitDocument()
 
   const goToStep = (next: number) => router.push(`?step=${next}`)
+
+  const resetAllState = React.useCallback(() => {
+    setSelectedFile(null)
+    setIsUploading(false)
+    setUploadProgress(0)
+    setFileType("")
+    setProcessingMethod("")
+    setForm({
+      anonymized_title: "",
+      year_of_study: "",
+      study_region: "",
+      company_name: "",
+      status: "uploaded",
+      client_categories: [],
+      study_types: [],
+      research_methodologies: [],
+      consumer_segments: [],
+      miscellaneous_tags: [],
+    })
+    setJargons([{ id: "default-1", jargon: "", replacement: "" }])
+    setDocumentDescription("")
+    setIsGeneratingDescription(false)
+    setDescriptionError("")
+    setAnonymizedText("")
+    setIsProcessing(false)
+    setActivity([])
+    setSubmittedDocumentId(null)
+    router.push("?step=1")
+  }, [router])
 
   const detectFileType = (file: File) => {
     const ext = file.name.toLowerCase().split(".").pop() || ""
@@ -215,7 +256,8 @@ export default function IngestPage() {
       })
       if (res.success) {
         pushActivity("success", `Document submitted successfully! ID: ${res.document_id}`)
-        router.push("?step=1")
+        setSubmittedDocumentId(res.document_id || null)
+        setShowSuccessDialog(true)
       } else {
         pushActivity("error", `Submission failed: ${res.errors?.join(", ")}`)
       }
@@ -339,6 +381,33 @@ export default function IngestPage() {
             </div>
           </Card>
         </div>
+
+        {/* Success Dialog */}
+        <Dialog open={showSuccessDialog} onOpenChange={(open) => {
+          if (!open) {
+            setShowSuccessDialog(false)
+            resetAllState()
+          }
+        }}>
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>Document Submitted Successfully!</DialogTitle>
+              <DialogDescription>
+                {submittedDocumentId 
+                  ? `Your document has been successfully submitted to the database. Document ID: ${submittedDocumentId}`
+                  : "Your document has been successfully submitted to the database."}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button onClick={() => {
+                setShowSuccessDialog(false)
+                resetAllState()
+              }}>
+                Start New Upload
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </main>
     </QueryClientProvider>
   )

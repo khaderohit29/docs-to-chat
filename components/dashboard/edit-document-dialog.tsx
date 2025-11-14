@@ -26,6 +26,7 @@ import { Separator } from "@/components/ui/separator"
 import type { Document, UpdateDocumentRequest } from "@/lib/hooks/api"
 import { useMetadataOptions } from "@/lib/hooks/api"
 import { formatDate } from "@/lib/utils"
+import { StudyRegionSelect } from "@/components/ingest/study-region-select"
 
 interface EditDocumentDialogProps {
   document: Document | null
@@ -256,13 +257,13 @@ export function EditDocumentDialog({
 
               <div className="grid gap-2">
                 <Label htmlFor="region">Study Region</Label>
-                <Input
-                  id="region"
-                  placeholder="e.g., Thailand, Southeast Asia, Global"
-                  value={formData.study_region}
-                  onChange={(e) =>
-                    setFormData({ ...formData, study_region: e.target.value })
+                <StudyRegionSelect
+                  value={formData.study_region || ""}
+                  onChange={(value) =>
+                    setFormData({ ...formData, study_region: value })
                   }
+                  placeholder="e.g., Thailand, Southeast Asia, Global"
+                  disabled={isLoading}
                 />
               </div>
 

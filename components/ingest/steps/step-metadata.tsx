@@ -18,6 +18,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
 import { Info } from "lucide-react"
 import type { IngestForm } from "@/components/ingest/types"
 import { EditMetadataDialog } from "@/components/ingest/edit-metadata-dialog"
+import { StudyRegionSelect } from "@/components/ingest/study-region-select"
 import { useMetadataOptions } from "@/lib/hooks"
 
 export function StepMetadata({
@@ -100,11 +101,11 @@ export function StepMetadata({
 
           <div className="grid gap-2">
             <Label htmlFor="region">Study Region</Label>
-            <Input
-              id="region"
-              placeholder="e.g., Thailand, Southeast Asia, Global"
+            <StudyRegionSelect
               value={form.study_region || ""}
-              onChange={(e) => setForm((f) => ({ ...f, study_region: e.target.value }))}
+              onChange={(value) => setForm((f) => ({ ...f, study_region: value }))}
+              placeholder="e.g., Thailand, Southeast Asia, Global"
+              disabled={isGenerating}
             />
           </div>
 

@@ -43,6 +43,7 @@ const categoryLabels = {
   methodology: "Research Methodologies",
   study_type: "Study Types",
   misc_tag: "Miscellaneous Tags",
+  study_region: "Study Regions",
 }
 
 interface MetadataOptions {
@@ -51,6 +52,7 @@ interface MetadataOptions {
   methodology?: MetadataOption[]
   study_type?: MetadataOption[]
   misc_tag?: MetadataOption[]
+  study_region?: string[] // Study regions come from documents, not metadata_options table
 }
 
 export function EditMetadataDialog() {
@@ -139,12 +141,18 @@ export function EditMetadataDialog() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editValue, setEditValue] = useState("")
 
-  const options: MetadataOptions = metadataData?.success ? metadataData.options : {
+  const options: MetadataOptions = metadataData?.success ? {
+    ...metadataData.options,
+    study_region: (metadataData.options.study_regions || []).map((region: any) => 
+      typeof region === 'string' ? region : region.value
+    ).filter(Boolean) as string[]
+  } : {
     client_category: [],
     consumer_segment: [],
     methodology: [],
     study_type: [],
     misc_tag: [],
+    study_region: [],
   }
 
   const handleCreateOption = async () => {
@@ -280,7 +288,44 @@ export function EditMetadataDialog() {
   }
 
   const renderOptionsList = (category: keyof MetadataOptions) => {
-    const categoryOptions = options[category] || []
+    // Special handling for study_region (comes from documents, not metadata_options)
+    if (category === 'study_region') {
+      const studyRegions = options.study_region || []
+      return (
+        <div className="space-y-3">
+          <div className="rounded-md border bg-muted/20 p-4">
+            <div className="text-sm text-muted-foreground mb-2">
+              Study regions are automatically collected from existing documents. 
+              New regions will be added when you create or update documents with new region values.
+            </div>
+          </div>
+          <div className="rounded-md border">
+            <div className="max-h-[300px] overflow-y-auto">
+              {studyRegions.length === 0 ? (
+                <div className="p-4 text-center text-sm text-muted-foreground">
+                  No regions found in documents yet
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {studyRegions.map((region) => (
+                    <div
+                      key={region}
+                      className="flex items-center justify-between gap-3 p-3 hover:bg-muted/50 transition-colors"
+                    >
+                      <div className="flex-1">
+                        <div className="font-medium">{region}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )
+    }
+
+    const categoryOptions = options[category] as MetadataOption[] || []
     const isCreating = createOption.isPending
     const isUpdating = updateOption.isPending
     const isDeleting = deleteOption.isPending
@@ -440,12 +485,13 @@ export function EditMetadataDialog() {
             </div>
           ) : (
             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as keyof MetadataOptions)}>
-              <TabsList className="grid w-full grid-cols-5">
+              <TabsList className="grid w-full grid-cols-6">
                 <TabsTrigger value="client_category">Client</TabsTrigger>
                 <TabsTrigger value="consumer_segment">Consumer</TabsTrigger>
                 <TabsTrigger value="methodology">Method</TabsTrigger>
                 <TabsTrigger value="study_type">Study</TabsTrigger>
                 <TabsTrigger value="misc_tag">Tags</TabsTrigger>
+                <TabsTrigger value="study_region">Regions</TabsTrigger>
               </TabsList>
 
               {(Object.keys(categoryLabels) as Array<keyof MetadataOptions>).map((category) => (
@@ -453,7 +499,10 @@ export function EditMetadataDialog() {
                   <div className="mb-3">
                     <h3 className="font-semibold">{categoryLabels[category]}</h3>
                     <p className="text-sm text-muted-foreground">
-                      Manage options for {categoryLabels[category].toLowerCase()}
+                      {category === 'study_region' 
+                        ? 'View study regions from existing documents'
+                        : `Manage options for ${categoryLabels[category].toLowerCase()}`
+                      }
                     </p>
                   </div>
                   {renderOptionsList(category)}

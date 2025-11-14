@@ -9,3 +9,6 @@ Today:
 history of the documents to the admin as well as the user who have uploaded it
 chat with specific document if token is in the limit
 maintaining memory for atleast past 3 converstation with a notification of whats in context
+
+
+move auth (google credentials), db, deployment frontend and backend to the cloud.
