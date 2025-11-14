@@ -17,7 +17,6 @@ import {
   useExtractMetadata,
   useSubmitDocument,
 } from "@/lib/hooks"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { Jargon, IngestForm } from "@/components/ingest/types"
 import AuthButton from "@/components/auth/auth-button"
 import {
@@ -29,9 +28,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { CheckCircle2, FileText, MessageCircle, Upload } from "lucide-react"
 
 export default function IngestPage() {
-  const [queryClient] = React.useState(() => new QueryClient())
   const router = useRouter()
   const searchParams = useSearchParams()
   const step = Number(searchParams.get("step") || 1)
@@ -277,138 +276,176 @@ export default function IngestPage() {
   ]
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <main className="min-h-screen bg-background">
-        {/* Theme Toggle */}
-        <div className="fixed top-4 right-4 z-50">
-          <AuthButton />
-        </div>
+    <main className="min-h-screen bg-background">
+      {/* Theme Toggle */}
+      <div className="fixed top-4 right-4 z-50">
+        <AuthButton />
+      </div>
 
-        <div className="mx-auto max-w-7xl p-6">
-          <Card className="grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden py-0">
-            <IngestSidebar
-              steps={steps}
-              currentStep={step}
-              onNavigate={goToStep}
-              statuses={{
-                file: !!selectedFile,
-                description: !!documentDescription,
-                anonymized: !!anonymizedText,
-                isUploading,
-                isGenerating: isGeneratingDescription || genDesc.isPending,
-                isProcessing: isProcessing || anonymize.isPending || submit.isPending,
-              }}
-            />
-            <div className="p-4 md:p-6">
-              {/* <div className="mb-6">
-                <ProgressIndicator step={step} total={steps.length} />
-              </div> */}
+      <div className="mx-auto max-w-7xl p-6">
+        <Card className="grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden py-0">
+          <IngestSidebar
+            steps={steps}
+            currentStep={step}
+            onNavigate={goToStep}
+            statuses={{
+              file: !!selectedFile,
+              description: !!documentDescription,
+              anonymized: !!anonymizedText,
+              isUploading,
+              isGenerating: isGeneratingDescription || genDesc.isPending,
+              isProcessing: isProcessing || anonymize.isPending || submit.isPending,
+            }}
+          />
+          <div className="p-4 md:p-6">
+            {/* <div className="mb-6">
+              <ProgressIndicator step={step} total={steps.length} />
+            </div> */}
 
-              {/* Status + Description helper for steps 2-4 */}
-              {step > 1 && (
-                <div className="mb-4">
-                  <DescriptionStatus
-                    fileType={fileType}
-                    hasFile={!!selectedFile}
-                    isGenerating={isGeneratingDescription || genDesc.isPending}
-                    documentDescription={documentDescription}
-                    error={descriptionError || (genDesc.error ? (genDesc.error as Error).message : "")}
-                    onGenerate={onGenerateDescription}
-                    onAnonymize={onAnonymize}
-                    isProcessing={isProcessing || anonymize.isPending}
-                  />
-                </div>
+            {/* Status + Description helper for steps 2-4 */}
+            {step > 1 && (
+              <div className="mb-4">
+                <DescriptionStatus
+                  fileType={fileType}
+                  hasFile={!!selectedFile}
+                  isGenerating={isGeneratingDescription || genDesc.isPending}
+                  documentDescription={documentDescription}
+                  error={descriptionError || (genDesc.error ? (genDesc.error as Error).message : "")}
+                  onGenerate={onGenerateDescription}
+                  onAnonymize={onAnonymize}
+                  isProcessing={isProcessing || anonymize.isPending}
+                />
+              </div>
+            )}
+
+            <div className={cn("space-y-6")}>
+              {step === 1 && (
+                <StepUpload
+                  selectedFile={selectedFile}
+                  isUploading={isUploading}
+                  progress={uploadProgress}
+                  fileType={fileType}
+                  processingMethod={processingMethod}
+                  onFileSelected={handleFileChange}
+                  onNext={() => goToStep(2)}
+                  onSkip={() => goToStep(2)}
+                />
               )}
 
-              <div className={cn("space-y-6")}>
-                {step === 1 && (
-                  <StepUpload
-                    selectedFile={selectedFile}
-                    isUploading={isUploading}
-                    progress={uploadProgress}
-                    fileType={fileType}
-                    processingMethod={processingMethod}
-                    onFileSelected={handleFileChange}
-                    onNext={() => goToStep(2)}
-                    onSkip={() => goToStep(2)}
-                  />
-                )}
+              {step === 2 && (
+                <StepMetadata 
+                  form={form} 
+                  setForm={setForm} 
+                  onBack={() => goToStep(1)} 
+                  onNext={async () => {
+                    if (!documentDescription && selectedFile) {
+                      await onGenerateDescription()
+                    }
+                    goToStep(3)
+                  }}
+                  isGenerating={isGeneratingDescription || genDesc.isPending}
+                />
+              )}
 
-                {step === 2 && (
-                  <StepMetadata 
-                    form={form} 
-                    setForm={setForm} 
-                    onBack={() => goToStep(1)} 
-                    onNext={async () => {
-                      if (!documentDescription && selectedFile) {
-                        await onGenerateDescription()
-                      }
-                      goToStep(3)
-                    }}
-                    isGenerating={isGeneratingDescription || genDesc.isPending}
-                  />
-                )}
+              {step === 3 && (
+                <StepJargons
+                  jargons={jargons}
+                  setJargons={setJargons}
+                  onBack={() => goToStep(2)}
+                  onNext={async () => {
+                    await onAnonymize()
+                    goToStep(4)
+                  }}
+                  isProcessing={isProcessing || anonymize.isPending}
+                />
+              )}
 
-                {step === 3 && (
-                  <StepJargons
-                    jargons={jargons}
-                    setJargons={setJargons}
-                    onBack={() => goToStep(2)}
-                    onNext={async () => {
-                      await onAnonymize()
-                      goToStep(4)
-                    }}
-                    isProcessing={isProcessing || anonymize.isPending}
-                  />
-                )}
-
-                {step === 4 && (
-                  <StepAnonymized
-                    anonymizedText={anonymizedText}
-                    setAnonymizedText={setAnonymizedText}
-                    form={form}
-                    jargons={jargons}
-                    hasDescription={!!documentDescription}
-                    isProcessing={isProcessing || submit.isPending}
-                    onAnonymize={onAnonymize}
-                    onBack={() => goToStep(3)}
-                    onSubmit={onSubmit}
-                  />
-                )}
-              </div>
-
-              <ActivityLog entries={activity} />
+              {step === 4 && (
+                <StepAnonymized
+                  anonymizedText={anonymizedText}
+                  setAnonymizedText={setAnonymizedText}
+                  form={form}
+                  jargons={jargons}
+                  hasDescription={!!documentDescription}
+                  isProcessing={isProcessing || submit.isPending}
+                  onAnonymize={onAnonymize}
+                  onBack={() => goToStep(3)}
+                  onSubmit={onSubmit}
+                />
+              )}
             </div>
-          </Card>
-        </div>
 
-        {/* Success Dialog */}
-        <Dialog open={showSuccessDialog} onOpenChange={(open) => {
-          if (!open) {
-            setShowSuccessDialog(false)
-            resetAllState()
-          }
-        }}>
-          <DialogContent showCloseButton={false}>
-            <DialogHeader>
-              <DialogTitle>Document Submitted Successfully!</DialogTitle>
-              <DialogDescription>
-                {submittedDocumentId 
-                  ? `Your document has been successfully submitted to the database. Document ID: ${submittedDocumentId}`
-                  : "Your document has been successfully submitted to the database."}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button onClick={() => {
+            <ActivityLog entries={activity} />
+          </div>
+        </Card>
+      </div>
+
+      {/* Success Dialog */}
+      <Dialog open={showSuccessDialog} onOpenChange={(open) => {
+        if (!open) {
+          setShowSuccessDialog(false)
+          resetAllState()
+        }
+      }}>
+        <DialogContent className="min-w-4xl" showCloseButton={false}>
+          <div className="flex flex-col items-center text-center py-2">
+            <div className="flex items-center justify-center w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/20 mb-4">
+              <CheckCircle2 className="w-8 h-8 text-green-600 dark:text-green-400" />
+            </div>
+            <div className="space-y-2 w-full">
+              <DialogHeader className="text-center sm:text-center items-center">
+                <DialogTitle className="text-xl font-semibold">Document Submitted Successfully!</DialogTitle>
+                <DialogDescription className="text-sm">
+                  {submittedDocumentId ? (
+                    <>
+                      Your document has been successfully submitted to the database.
+                      <div className="mt-3 px-3 py-2 rounded-md bg-muted text-sm font-mono break-all">
+                        Document ID: {submittedDocumentId}
+                      </div>
+                    </>
+                  ) : (
+                    "Your document has been successfully submitted to the database."
+                  )}
+                </DialogDescription>
+              </DialogHeader>
+            </div>
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2 sm:justify-center sm:gap-3 mt-6">
+            <Button
+              variant="outline"
+              onClick={() => {
                 setShowSuccessDialog(false)
                 resetAllState()
-              }}>
-                Start New Upload
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </main>
-    </QueryClientProvider>
+              }}
+              className="w-full sm:w-auto"
+            >
+              <Upload className="w-4 h-4 mr-2" />
+              Start New Upload
+            </Button>
+            <Button
+              onClick={() => {
+                setShowSuccessDialog(false)
+                router.push("/document-management")
+              }}
+              className="w-full sm:w-auto"
+            >
+              <FileText className="w-4 h-4 mr-2" />
+              View Documents
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setShowSuccessDialog(false)
+                router.push("/chat")
+              }}
+              className="w-full sm:w-auto"
+            >
+              <MessageCircle className="w-4 h-4 mr-2" />
+              Chat with AI
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </main>
   )
 }

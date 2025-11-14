@@ -12,3 +12,5 @@ maintaining memory for atleast past 3 converstation with a notification of whats
 
 
 move auth (google credentials), db, deployment frontend and backend to the cloud.
+
+-> when deployed when mulitple users are using the images are temp_images folder they sould not conflict with each other.

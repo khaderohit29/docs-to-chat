@@ -1,10 +1,8 @@
 "use client"
 
 import { useRef, useState, forwardRef, useImperativeHandle, useEffect } from "react"
-import { Send, Loader2, Plus, Mic, Filter, MicOff } from "lucide-react"
-import ComposerActionsPopover from "./ComposerActionsPopover"
+import { Send, Loader2, Bot, Mic, Filter, MicOff } from "lucide-react"
 import FilterDialog from "./FilterDialog"
-import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cls } from "./utils"
@@ -249,8 +247,6 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
     }
   }
 
-  const hasContent = value.length > 0
-
   return (
     <div className="border-t border-zinc-200/60 p-4 dark:border-zinc-800">
       <div className="mx-auto max-w-3xl">
@@ -290,17 +286,31 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
         </div>
 
         <div className="flex items-center justify-between mt-2">
-          <ComposerActionsPopover
-            useFullContext={useFullContext}
-            onFullContextChange={onFullContextChange}
-          >
-            <button
-              className="inline-flex shrink-0 items-center justify-center rounded-full p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300 transition-colors"
-              title="Add attachment"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-          </ComposerActionsPopover>
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Full Context Toggle */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => onFullContextChange?.(!useFullContext)}
+                  className={cls(
+                    "inline-flex items-center justify-center rounded-full p-2 transition-colors",
+                    useFullContext
+                      ? "bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100"
+                      : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                  )}
+                >
+                  <Bot className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>
+                  {useFullContext 
+                    ? "Full context enabled: All documents will be sent in the context" 
+                    : "Full context disabled: Click to enable sending all documents in the context"}
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          </div>
 
           <div className="flex items-center gap-1 shrink-0">
             {/* Filters Button */}

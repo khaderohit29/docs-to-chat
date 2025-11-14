@@ -41,7 +41,7 @@ const features = [
     requiresAuth: true,
   },
   {
-    title: "User Management",
+    title: "Admin User Management",
     description: "Manage users and their permissions in the system.",
     icon: Users,
     href: "/user-management",
