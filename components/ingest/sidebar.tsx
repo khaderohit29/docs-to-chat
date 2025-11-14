@@ -24,8 +24,7 @@ export function IngestSidebar({
   return (
     <aside className="border-r border-border bg-sidebar p-4">
       <div className="mb-4">
-        <h2 className="text-sm font-medium">Ingestion Wizard</h2>
-        <p className="text-xs text-muted-foreground">Follow the steps to anonymize and submit.</p>
+        <h2 className="text-2xl font-semibold">Ingestion Wizard</h2>
       </div>
 
       <nav className="space-y-1">

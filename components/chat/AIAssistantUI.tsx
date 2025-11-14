@@ -14,7 +14,10 @@ import {
   useCreateMessage,
   useUpdateConversation,
   useSearchDocuments,
+  type ConversationResponse,
+  type Message,
 } from "@/lib/hooks/api"
+import type { ConversationWithMessages } from "@/lib/types/api"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -137,29 +140,30 @@ export default function AIAssistantUI() {
 
       // Optimistically add user message to UI immediately
       const tempUserMessageId = `temp-user-${Date.now()}`
-      const optimisticUserMessage = {
+      const now = new Date()
+      const optimisticUserMessage: Message = {
         id: tempUserMessageId,
         conversationId: conversationId!,
-        role: "user" as const,
+        role: "user",
         content,
         searchResults: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }
+        createdAt: now,
+        updatedAt: now,
+      } as Message
 
       // Update cache optimistically for immediate UI feedback
-      queryClient.setQueryData(['conversations', conversationId], (old: any) => {
+      queryClient.setQueryData<ConversationResponse>(['conversations', conversationId], (old) => {
         if (!old) {
           // If conversation doesn't exist in cache yet, create it
           return {
             conversation: {
-              id: conversationId,
+              id: conversationId!,
               title: generateTitleFromQuery(content),
               userId: '',
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: now,
+              updatedAt: now,
               messages: [optimisticUserMessage]
-            }
+            } as ConversationWithMessages
           }
         }
         return {
@@ -191,12 +195,12 @@ export default function AIAssistantUI() {
       
       // Update the optimistic message with the real one from server
       // This synchronously updates the cache, ensuring it's immediately available
-      queryClient.setQueryData(['conversations', conversationId], (old: any) => {
+      queryClient.setQueryData<ConversationResponse>(['conversations', conversationId], (old) => {
         if (!old) return old
         return {
           conversation: {
             ...old.conversation,
-            messages: old.conversation.messages.map((msg: any) => 
+            messages: (old.conversation.messages || []).map((msg: Message) => 
               msg.id === tempUserMessageId ? userData.message : msg
             )
           }
@@ -215,15 +219,15 @@ export default function AIAssistantUI() {
       // Prepare conversation history from the updated cache
       // Since setQueryData is synchronous, the cache is immediately updated
       // We read directly from cache which now contains the latest message
-      const cachedData = queryClient.getQueryData(['conversations', conversationId]) as any
+      const cachedData = queryClient.getQueryData<ConversationResponse>(['conversations', conversationId])
       const messages = cachedData?.conversation?.messages || []
       
       // Get previous messages only (exclude the current message we just sent)
       // This ensures conversation history doesn't include the message being processed
       const previousMessages = messages
-        .filter((msg: any) => msg.id !== userData.message.id)
-        .map((msg: any) => ({
-          role: msg.role,
+        .filter((msg: Message) => msg.id !== userData.message.id)
+        .map((msg: Message) => ({
+          role: msg.role as 'user' | 'assistant',
           content: msg.content,
         }))
 
@@ -241,23 +245,28 @@ export default function AIAssistantUI() {
       // Hide sources for full_context and conversation_only queries
       const shouldShowSources = result.query_type === 'vector'
       const tempAssistantMessageId = `temp-assistant-${Date.now()}`
-      const optimisticAssistantMessage = {
+      const assistantNow = new Date()
+      const optimisticAssistantMessage: Message = {
         id: tempAssistantMessageId,
         conversationId: conversationId!,
-        role: "assistant" as const,
+        role: "assistant",
         content: result.ai_response || "I couldn't find relevant information for your query.",
         searchResults: shouldShowSources ? (result.results || []) : [],
-        queryType: result.query_type,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }
+        createdAt: assistantNow,
+        updatedAt: assistantNow,
+      } as Message & { queryType?: string }
 
-      queryClient.setQueryData(['conversations', conversationId], (old: any) => {
+      queryClient.setQueryData<ConversationResponse>(['conversations', conversationId], (old) => {
         if (!old) return old
+        const normalizedMessages = (old.conversation.messages || []).map((msg: Message) => ({
+          ...msg,
+          createdAt: msg.createdAt instanceof Date ? msg.createdAt : new Date(msg.createdAt),
+          updatedAt: msg.updatedAt instanceof Date ? msg.updatedAt : new Date(msg.updatedAt),
+        })) as Message[]
         return {
           conversation: {
             ...old.conversation,
-            messages: [...(old.conversation.messages || []), optimisticAssistantMessage]
+            messages: [...normalizedMessages, optimisticAssistantMessage as Message]
           }
         }
       })
@@ -287,12 +296,12 @@ export default function AIAssistantUI() {
       const assistantData = await assistantMessageResponse.json()
 
       // Replace optimistic assistant message with real one
-      queryClient.setQueryData(['conversations', conversationId], (old: any) => {
+      queryClient.setQueryData<ConversationResponse>(['conversations', conversationId], (old) => {
         if (!old) return old
         return {
           conversation: {
             ...old.conversation,
-            messages: old.conversation.messages.map((msg: any) => 
+            messages: (old.conversation.messages || []).map((msg: Message) => 
               msg.id === tempAssistantMessageId ? assistantData.message : msg
             )
           }

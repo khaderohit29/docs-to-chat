@@ -1,6 +1,6 @@
 import { auth } from "@/auth"
 import { db, documents, documentChunks } from "@/lib/db"
-import { sql, eq, and, gte } from "drizzle-orm"
+import { sql, gte } from "drizzle-orm"
 import { NextRequest, NextResponse } from "next/server"
 
 export async function GET(request: NextRequest) {
@@ -128,10 +128,11 @@ export async function GET(request: NextRequest) {
       recentDocuments,
       statusCounts: Object.fromEntries(statusMap),
     })
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching document statistics:", error)
+    const errorMessage = error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json(
-      { error: error.message || "Internal server error" },
+      { error: errorMessage },
       { status: 500 }
     )
   }

@@ -11,6 +11,8 @@ import {
   type ColumnDef,
   type SortingState,
   type ColumnFiltersState,
+  type Column,
+  type Row,
 } from "@tanstack/react-table"
 import { Button } from "@/components/ui/button"
 import {
@@ -241,7 +243,7 @@ export function DocumentTable({
         ? [
             {
               accessorKey: "creator_name",
-              header: ({ column }: { column: any }) => (
+              header: ({ column }: { column: Column<Document> }) => (
                 <Button
                   variant="ghost"
                   onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
@@ -251,7 +253,7 @@ export function DocumentTable({
                   <ArrowUpDown className="ml-2 h-4 w-4" />
                 </Button>
               ),
-              cell: ({ row }: { row: any }) => {
+              cell: ({ row }: { row: Row<Document> }) => {
                 const doc = row.original as Document
                 return (
                   <div className="flex flex-col gap-1">

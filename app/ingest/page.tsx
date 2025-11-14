@@ -1,6 +1,6 @@
 "use client"
 
-import React from "react"
+import React, { Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -30,7 +30,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { CheckCircle2, FileText, MessageCircle, Upload } from "lucide-react"
 
-export default function IngestPage() {
+function IngestPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const step = Number(searchParams.get("step") || 1)
@@ -396,17 +396,13 @@ export default function IngestPage() {
               <DialogHeader className="text-center sm:text-center items-center">
                 <DialogTitle className="text-xl font-semibold">Document Submitted Successfully!</DialogTitle>
                 <DialogDescription className="text-sm">
-                  {submittedDocumentId ? (
-                    <>
-                      Your document has been successfully submitted to the database.
-                      <div className="mt-3 px-3 py-2 rounded-md bg-muted text-sm font-mono break-all">
-                        Document ID: {submittedDocumentId}
-                      </div>
-                    </>
-                  ) : (
-                    "Your document has been successfully submitted to the database."
-                  )}
+                  Your document has been successfully submitted to the database.
                 </DialogDescription>
+                {submittedDocumentId && (
+                  <div className="mt-3 px-3 py-2 rounded-md bg-muted text-sm font-mono break-all">
+                    Document ID: {submittedDocumentId}
+                  </div>
+                )}
               </DialogHeader>
             </div>
           </div>
@@ -447,5 +443,40 @@ export default function IngestPage() {
         </DialogContent>
       </Dialog>
     </main>
+  )
+}
+
+export default function IngestPage() {
+  return (
+    <Suspense fallback={
+      <main className="min-h-screen bg-background">
+        <div className="fixed top-4 right-4 z-50">
+          <AuthButton />
+        </div>
+        <div className="mx-auto max-w-7xl p-6">
+          <Card className="grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden py-0">
+            {/* Sidebar skeleton */}
+            <div className="border-r border-border p-4 space-y-4">
+              <div className="h-8 bg-muted rounded animate-pulse" />
+              <div className="space-y-2">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-12 bg-muted rounded animate-pulse" style={{ animationDelay: `${i * 100}ms` }} />
+                ))}
+              </div>
+            </div>
+            {/* Content skeleton */}
+            <div className="p-4 md:p-6 space-y-6">
+              <div className="space-y-4">
+                <div className="h-8 bg-muted rounded w-1/3 animate-pulse" />
+                <div className="h-32 bg-muted rounded animate-pulse" />
+                <div className="h-64 bg-muted rounded animate-pulse" />
+              </div>
+            </div>
+          </Card>
+        </div>
+      </main>
+    }>
+      <IngestPageContent />
+    </Suspense>
   )
 }

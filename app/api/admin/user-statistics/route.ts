@@ -1,5 +1,5 @@
 import { auth } from "@/auth"
-import { db, user, session as sessionTable } from "@/lib/db"
+import { db, session as sessionTable } from "@/lib/db"
 import { sql, gte } from "drizzle-orm"
 import { NextRequest, NextResponse } from "next/server"
 
@@ -47,10 +47,11 @@ export async function GET(request: NextRequest) {
       activeSessions,
       totalSessions,
     })
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching user statistics:", error)
+    const errorMessage = error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json(
-      { error: error.message || "Internal server error" },
+      { error: errorMessage },
       { status: 500 }
     )
   }

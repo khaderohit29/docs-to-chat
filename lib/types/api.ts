@@ -249,7 +249,7 @@ export interface CreateMessageRequest {
   conversationId: string
   role: 'user' | 'assistant'
   content: string
-  searchResults?: any[]
+  searchResults?: DocumentSearchResult[]
 }
 
 export interface MessageResponse {

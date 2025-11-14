@@ -43,7 +43,7 @@ const categoryLabels = {
   methodology: "Research Methodologies",
   study_type: "Study Types",
   misc_tag: "Miscellaneous Tags",
-  study_region: "Study Regions",
+  study_regions: "Study Regions",
 }
 
 interface MetadataOptions {
@@ -52,7 +52,7 @@ interface MetadataOptions {
   methodology?: MetadataOption[]
   study_type?: MetadataOption[]
   misc_tag?: MetadataOption[]
-  study_region?: string[] // Study regions come from documents, not metadata_options table
+  study_regions?: string[] // Study regions come from documents, not metadata_options table
 }
 
 export function EditMetadataDialog() {
@@ -107,7 +107,12 @@ export function EditMetadataDialog() {
       
       // Optimistically update
       updateMetadataOptionsCache((options) => {
-        const categoryOptions = options[category] || []
+        // study_regions is string[], not MetadataOption[], so skip it
+        if (category === 'study_regions') {
+          return options
+        }
+        const categoryOptions = options[category as keyof typeof options] as MetadataOption[] | undefined
+        if (!categoryOptions) return options
         const updatedOptions = categoryOptions.map((opt) =>
           opt.id === optionId ? { ...opt, value: request.value || opt.value } : opt
         )
@@ -143,16 +148,13 @@ export function EditMetadataDialog() {
 
   const options: MetadataOptions = metadataData?.success ? {
     ...metadataData.options,
-    study_region: (metadataData.options.study_regions || []).map((region: any) => 
-      typeof region === 'string' ? region : region.value
-    ).filter(Boolean) as string[]
   } : {
     client_category: [],
     consumer_segment: [],
     methodology: [],
     study_type: [],
     misc_tag: [],
-    study_region: [],
+    study_regions: [],
   }
 
   const handleCreateOption = async () => {
@@ -245,7 +247,12 @@ export function EditMetadataDialog() {
     
     // Optimistically remove from UI
     updateMetadataOptionsCache((options) => {
-      const categoryOptions = options[category] || []
+      // study_regions is string[], not MetadataOption[], so skip it
+      if (category === 'study_regions') {
+        return options
+      }
+      const categoryOptions = options[category as keyof typeof options] as MetadataOption[] | undefined
+      if (!categoryOptions) return options
       const filteredOptions = categoryOptions.filter((opt) => opt.id !== optionId)
       return {
         ...options,
@@ -288,9 +295,9 @@ export function EditMetadataDialog() {
   }
 
   const renderOptionsList = (category: keyof MetadataOptions) => {
-    // Special handling for study_region (comes from documents, not metadata_options)
-    if (category === 'study_region') {
-      const studyRegions = options.study_region || []
+    // Special handling for study_regions (comes from documents, not metadata_options)
+    if (category === 'study_regions') {
+      const studyRegions = options.study_regions || []
       return (
         <div className="space-y-3">
           <div className="rounded-md border bg-muted/20 p-4">
@@ -491,7 +498,7 @@ export function EditMetadataDialog() {
                 <TabsTrigger value="methodology">Method</TabsTrigger>
                 <TabsTrigger value="study_type">Study</TabsTrigger>
                 <TabsTrigger value="misc_tag">Tags</TabsTrigger>
-                <TabsTrigger value="study_region">Regions</TabsTrigger>
+                <TabsTrigger value="study_regions">Regions</TabsTrigger>
               </TabsList>
 
               {(Object.keys(categoryLabels) as Array<keyof MetadataOptions>).map((category) => (
@@ -499,7 +506,7 @@ export function EditMetadataDialog() {
                   <div className="mb-3">
                     <h3 className="font-semibold">{categoryLabels[category]}</h3>
                     <p className="text-sm text-muted-foreground">
-                      {category === 'study_region' 
+                      {category === 'study_regions' 
                         ? 'View study regions from existing documents'
                         : `Manage options for ${categoryLabels[category].toLowerCase()}`
                       }

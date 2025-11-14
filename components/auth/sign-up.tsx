@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import Image from "next/image";
 import { Loader2, X } from "lucide-react";
 import { signUp, signIn } from "@/lib/auth-client";
@@ -21,7 +21,7 @@ import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
-export default function SignUp() {
+function SignUpContent() {
 	const [firstName, setFirstName] = useState("");
 	const [lastName, setLastName] = useState("");
 	const [email, setEmail] = useState("");
@@ -274,6 +274,66 @@ export default function SignUp() {
 				</div>
 			</CardFooter>
 		</Card>
+	);
+}
+
+export default function SignUp() {
+	return (
+		<Suspense fallback={
+			<Card className="z-50 rounded-md rounded-t-none max-w-md">
+				<CardHeader>
+					<div className="h-6 bg-muted rounded w-24 animate-pulse" />
+					<div className="h-4 bg-muted rounded w-56 mt-2 animate-pulse" />
+				</CardHeader>
+				<CardContent>
+					<div className="grid gap-4">
+						<div className="h-10 bg-muted rounded animate-pulse" />
+						<div className="h-10 bg-muted rounded animate-pulse" />
+						<div className="relative">
+							<div className="absolute inset-0 flex items-center">
+								<Separator />
+							</div>
+							<div className="relative flex justify-center text-xs uppercase">
+								<span className="bg-card px-2 text-muted-foreground">Or</span>
+							</div>
+						</div>
+						<div className="grid grid-cols-2 gap-4">
+							<div className="space-y-2">
+								<div className="h-4 bg-muted rounded w-20 animate-pulse" />
+								<div className="h-10 bg-muted rounded animate-pulse" />
+							</div>
+							<div className="space-y-2">
+								<div className="h-4 bg-muted rounded w-20 animate-pulse" />
+								<div className="h-10 bg-muted rounded animate-pulse" />
+							</div>
+						</div>
+						<div className="space-y-2">
+							<div className="h-4 bg-muted rounded w-16 animate-pulse" />
+							<div className="h-10 bg-muted rounded animate-pulse" />
+						</div>
+						<div className="space-y-2">
+							<div className="h-4 bg-muted rounded w-20 animate-pulse" />
+							<div className="h-10 bg-muted rounded animate-pulse" />
+						</div>
+						<div className="space-y-2">
+							<div className="h-4 bg-muted rounded w-32 animate-pulse" />
+							<div className="h-10 bg-muted rounded animate-pulse" />
+						</div>
+						<div className="space-y-2">
+							<div className="h-4 bg-muted rounded w-40 animate-pulse" />
+							<div className="h-10 bg-muted rounded animate-pulse" />
+						</div>
+					</div>
+				</CardContent>
+				<CardFooter>
+					<div className="flex flex-col items-center w-full border-t pt-4 space-y-2">
+						<div className="h-4 bg-muted rounded w-48 animate-pulse" />
+					</div>
+				</CardFooter>
+			</Card>
+		}>
+			<SignUpContent />
+		</Suspense>
 	);
 }
 

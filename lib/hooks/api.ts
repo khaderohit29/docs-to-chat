@@ -14,6 +14,7 @@ import type {
   ExtractMetadataResponse,
   GenerateDescriptionRequest,
   GenerateDescriptionResponse,
+  MetadataOption,
   MetadataOptionResponse,
   MetadataOptionsResponse,
   UpdateMetadataOptionRequest,
@@ -24,6 +25,8 @@ import type {
   UpdateConversationRequest,
   CreateMessageRequest,
   MessageResponse,
+  Message,
+  Conversation,
 } from '@/lib/types/api'
 
 // Re-export all imported types for convenience
@@ -51,6 +54,8 @@ export type {
   MessageResponse,
   DocumentSearchResult,
   MetadataOption,
+  Message,
+  Conversation,
 } from '@/lib/types/api'
 
 // ============================================================================
@@ -251,7 +256,7 @@ export function useFilterOptions() {
       research_methodologies: data.options.methodology?.map(opt => opt.value) || [],
       consumer_segments: data.options.consumer_segment?.map(opt => opt.value) || [],
       miscellaneous_tags: data.options.misc_tag?.map(opt => opt.value) || [],
-      study_regions: data.options.study_regions?.map((region: any) => 
+      study_regions: data.options.study_regions?.map((region: string | MetadataOption) => 
         typeof region === 'string' ? region : region.value
       ) || []
     } : {
@@ -271,11 +276,11 @@ export function useFilterOptions() {
  * Hook to fetch all documents (for filtering)
  */
 export function useGetAllDocuments() {
-  return useQuery<{ success: boolean; documents: any[]; total: number }, Error>({
+  return useQuery<{ success: boolean; documents: Document[]; total: number }, Error>({
     queryKey: ['all-documents'] as const,
     queryFn: async () => {
       const response = await authorizedFetch(getApiUrl('allDocuments'))
-      return handleApiResponse<{ success: boolean; documents: any[]; total: number }>(
+      return handleApiResponse<{ success: boolean; documents: Document[]; total: number }>(
         response,
         'Failed to fetch documents'
       )
@@ -384,13 +389,16 @@ export function useUsers(searchQuery?: string) {
 export function useCreateUser() {
   const queryClient = useQueryClient()
 
-  return useMutation<any, Error, CreateUserRequest>({
+  return useMutation<{ success: boolean; user?: User }, Error, CreateUserRequest>({
     mutationFn: async (request) => {
       const { authClient } = await import('@/lib/auth-client')
       const response = await authClient.admin.createUser(request)
       
       if (response?.data) {
-        return response.data
+        return {
+          success: true,
+          user: response.data as unknown as User,
+        }
       }
       throw new Error('Failed to create user')
     },
@@ -485,13 +493,23 @@ export function useUpdateUserStatus() {
 export function useDeleteUser() {
   const queryClient = useQueryClient()
 
-  return useMutation<any, Error, string>({
+  return useMutation<{ success: boolean }, Error, string>({
     mutationFn: async (userId) => {
       const { authClient } = await import('@/lib/auth-client')
       const response = await authClient.admin.removeUser({ userId })
       
-      // Return the response as-is, Better Auth handles the response structure
-      return response as any
+      // Check if response is an error
+      if ('error' in response) {
+        throw new Error('Failed to delete user')
+      }
+      
+      // Response has 'data' property on success
+      if ('data' in response) {
+        return { success: true }
+      }
+      
+      // Fallback to success if neither error nor data is present
+      return { success: true }
     },
     onSuccess: () => {
       // Invalidate users queries to refetch

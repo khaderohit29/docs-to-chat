@@ -82,7 +82,7 @@ export default function ConversationRow({ data, active, onSelect, onDelete, show
             <AlertDialogHeader>
               <AlertDialogTitle>Delete conversation?</AlertDialogTitle>
               <AlertDialogDescription>
-                Are you sure you want to delete "{data.title}"? This action cannot be undone and all messages in this conversation will be permanently deleted.
+                Are you sure you want to delete &quot;{data.title}&quot;? This action cannot be undone and all messages in this conversation will be permanently deleted.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

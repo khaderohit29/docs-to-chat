@@ -109,11 +109,11 @@ export default function AdminPage() {
   const updateUserPasswordMutation = useUpdateUserPassword()
 
   // Normalize users data
-  const rawUsers: any[] = usersResponse?.data?.users || usersResponse?.users || []
+  const rawUsers: User[] = usersResponse?.data?.users || usersResponse?.users || []
   const users: User[] = rawUsers.map((user) => ({
     ...user,
     role: normalizeRole(user.role),
-    accountStatus: normalizeStatus(user.accountStatus ?? user.account_status),
+    accountStatus: normalizeStatus(user.accountStatus ?? null),
   }))
 
   // Handle errors
@@ -196,9 +196,10 @@ export default function AdminPage() {
       setIsEditDialogOpen(false)
       setSelectedUser(null)
       setFormData({ name: "", email: "", password: "", role: "user", accountStatus: "pending" })
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error updating user:", error)
-      toast.error(error?.message || "Failed to update user")
+      const errorMessage = error instanceof Error ? error.message : "Failed to update user";
+      toast.error(errorMessage)
     }
   }
 

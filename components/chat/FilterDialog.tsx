@@ -29,21 +29,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { useGetAllDocuments, useFilterOptions } from "@/lib/hooks/api"
-
-interface Document {
-  id: string;
-  file_name?: string;
-  anonymized_title?: string;
-  year_of_study?: string;
-  study_region?: string;
-  client_categories?: string[];
-  study_types?: string[];
-  research_methodologies?: string[];
-  consumer_segments?: string[];
-  miscellaneous_tags?: string[];
-  status?: string;
-}
+import { useGetAllDocuments, useFilterOptions, type Document } from "@/lib/hooks/api"
 
 interface FilterDialogProps {
   open: boolean;
@@ -582,7 +568,7 @@ export default function FilterDialog({ open, onOpenChange, onApplyFilters, curre
                         </div>
                       </TableCell>
                       <TableCell className="min-w-[200px]">
-                        <div className="max-w-[200px] truncate" title={doc.anonymized_title}>
+                        <div className="max-w-[200px] truncate" title={doc.anonymized_title ?? undefined}>
                           {doc.anonymized_title || '-'}
                         </div>
                       </TableCell>

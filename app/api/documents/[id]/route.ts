@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { db, documents } from "@/lib/db";
-import { eq, and, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function PATCH(
@@ -62,7 +62,19 @@ export async function PATCH(
     }
 
     // Build update object with only defined fields
-    const updateData: any = { updatedAt: new Date() };
+    const updateData: Partial<{
+      anonymizedTitle: string;
+      yearOfStudy: string | null;
+      studyRegion: string | null;
+      companyName: string | null;
+      clientCategories: string[];
+      studyTypes: string[];
+      researchMethodologies: string[];
+      consumerSegments: string[];
+      miscellaneousTags: string[];
+      documentDescription: string | null;
+      updatedAt: Date;
+    }> = { updatedAt: new Date() };
 
     if (anonymized_title !== undefined) {
       updateData.anonymizedTitle = anonymized_title;
@@ -154,10 +166,11 @@ export async function PATCH(
       success: true,
       document: mappedDocument,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error updating document:", error);
+    const errorMessage = error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json(
-      { error: error.message || "Internal server error" },
+      { error: errorMessage },
       { status: 500 }
     );
   }
@@ -225,10 +238,11 @@ export async function DELETE(
       success: true,
       message: "Document deleted successfully",
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error deleting document:", error);
+    const errorMessage = error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json(
-      { error: error.message || "Internal server error" },
+      { error: errorMessage },
       { status: 500 }
     );
   }

@@ -16,7 +16,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import type { ConversationWithMessages } from "@/lib/types/api"
+import type { ConversationWithMessages, DocumentSearchResult } from "@/lib/types/api"
 
 type Conversation = ConversationWithMessages
 
@@ -153,7 +153,7 @@ const ChatPane = forwardRef<HTMLDivElement, ChatPaneProps>(function ChatPane(
             </div>
             <h3 className="mb-2 text-lg font-medium text-zinc-900 dark:text-zinc-100">Start a conversation</h3>
             <p className="text-center text-sm text-zinc-500 dark:text-zinc-400 max-w-md mb-6">
-              Say hello to begin chatting with your AI assistant. Ask questions, get help, or explore what's possible.
+              Say hello to begin chatting with your AI assistant. Ask questions, get help, or explore what&apos;s possible.
             </p>
             
             {documentFilters && documentFilters.length > 0 && (
@@ -258,7 +258,7 @@ const ChatPane = forwardRef<HTMLDivElement, ChatPaneProps>(function ChatPane(
               <div key={m.id} className="space-y-2">
                 <Message 
                   role={m.role as "user" | "assistant"} 
-                  searchResults={m.searchResults as any}
+                  searchResults={m.searchResults as DocumentSearchResult[] | undefined}
                 >
                   <Streamdown parseIncompleteMarkdown={true}>{m.content}</Streamdown>
                 </Message>

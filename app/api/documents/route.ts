@@ -85,7 +85,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Map to snake_case for backward compatibility with frontend
-    const mappedDocuments = result.map((doc: any) => ({
+    const mappedDocuments = result.map((doc) => ({
       id: doc.id,
       file_name: doc.fileName,
       file_type: doc.fileType,
@@ -114,10 +114,11 @@ export async function GET(request: NextRequest) {
       documents: mappedDocuments,
       total: mappedDocuments.length,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching documents:", error);
+    const errorMessage = error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json(
-      { error: error.message || "Internal server error" },
+      { error: errorMessage },
       { status: 500 }
     );
   }

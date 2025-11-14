@@ -66,9 +66,10 @@ export default function DocumentManagementPage() {
       toast.success("Document updated successfully")
       setIsEditDialogOpen(false)
       setSelectedDocument(null)
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error updating document:", error)
-      toast.error(error?.message || "Failed to update document")
+      const errorMessage = error instanceof Error ? error.message : "Failed to update document";
+      toast.error(errorMessage)
     }
   }
 
@@ -80,9 +81,10 @@ export default function DocumentManagementPage() {
       toast.success("Document deleted successfully")
       setIsDeleteDialogOpen(false)
       setSelectedDocument(null)
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error deleting document:", error)
-      toast.error(error?.message || "Failed to delete document")
+      const errorMessage = error instanceof Error ? error.message : "Failed to delete document";
+      toast.error(errorMessage)
     }
   }
 

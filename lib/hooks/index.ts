@@ -45,9 +45,9 @@ export const queryClientConfig = {
     queries: {
       staleTime: 5 * 60 * 1000, // 5 minutes
       gcTime: 10 * 60 * 1000, // 10 minutes
-      retry: (failureCount: number, error: any) => {
+      retry: (failureCount: number, error: unknown) => {
         // Don't retry on 4xx errors
-        if (error?.status >= 400 && error?.status < 500) {
+        if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number' && error.status >= 400 && error.status < 500) {
           return false
         }
         // Retry up to 3 times for other errors
@@ -76,7 +76,7 @@ export function createQueryClient() {
  */
 export const QUERY_KEYS = {
   metadataOptions: ['metadata-options'] as const,
-  search: (query: string, filters: any) => ['search', query, filters] as const,
+  search: (query: string, filters: Record<string, unknown>) => ['search', query, filters] as const,
 } as const
 
 

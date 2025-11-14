@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useMetadataOptions } from "@/lib/hooks"
+import type { MetadataOption } from "@/lib/types/api"
 import { cn } from "@/lib/utils"
 
 interface StudyRegionSelectProps {
@@ -35,7 +36,7 @@ export function StudyRegionSelect({
     if (!metadataData?.success) return []
     const regions = metadataData.options.study_regions || []
     // Handle both string[] and MetadataOption[] formats
-    return regions.map((region: any) => 
+    return regions.map((region: string | MetadataOption) => 
       typeof region === 'string' ? region : region.value
     ).filter(Boolean) as string[]
   }, [metadataData])
