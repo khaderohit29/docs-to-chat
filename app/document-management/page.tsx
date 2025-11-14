@@ -1,10 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useSession } from "@/lib/auth-client"
-import { Search, FileText, Loader2 } from "lucide-react"
+import { FileText, Loader2, AlertTriangle } from "lucide-react"
 import { toast } from "sonner"
 import AuthButton from "@/components/auth/auth-button"
 import {
@@ -14,9 +13,19 @@ import {
   type Document,
   type UpdateDocumentRequest,
 } from "@/lib/hooks/api"
-import { DocumentTable } from "./components/document-table"
-import { EditDocumentDialog } from "./components/edit-document-dialog"
-import { DeleteDocumentDialog } from "./components/delete-document-dialog"
+import { DocumentTable } from "../../components/dashboard/document-table"
+import { DocumentMetrics } from "../../components/dashboard/document-metrics"
+import { EditDocumentDialog } from "../../components/dashboard/edit-document-dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
 const hasAdminRole = (role: string | string[] | undefined) => {
   if (!role) return false
@@ -29,7 +38,6 @@ const hasAdminRole = (role: string | string[] | undefined) => {
 export default function DocumentManagementPage() {
   const { data: session } = useSession()
   const isAdmin = hasAdminRole(session?.user?.role as string | string[] | undefined)
-  const [searchQuery, setSearchQuery] = useState("")
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null)
@@ -40,19 +48,6 @@ export default function DocumentManagementPage() {
   const deleteDocumentMutation = useDeleteDocument()
 
   const documents = documentsResponse?.documents || []
-
-  // Filter documents based on search query
-  const filteredDocuments = documents.filter((doc) => {
-    if (!searchQuery) return true
-    const query = searchQuery.toLowerCase()
-    return (
-      doc.file_name?.toLowerCase().includes(query) ||
-      doc.anonymized_title?.toLowerCase().includes(query) ||
-      doc.document_description?.toLowerCase().includes(query) ||
-      doc.creator_name?.toLowerCase().includes(query) ||
-      doc.creator_email?.toLowerCase().includes(query)
-    )
-  })
 
   const handleEdit = (document: Document) => {
     setSelectedDocument(document)
@@ -120,62 +115,49 @@ export default function DocumentManagementPage() {
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-7xl">
-      <div className="mb-8">
+      {/* Header */}
+      <div className="mb-4">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h1 className="text-2xl font-medium tracking-tight flex items-center gap-2">
-              <FileText className="h-6 w-6" />
-              Document Management
+              <FileText className="h-8 w-8" />
+              Document Management Dashboard
             </h1>
-            <p className="text-muted-foreground mt-1">
+            <p className="text-muted-foreground mt-2">
               {isAdmin
-                ? "Manage all documents in the system"
-                : "View and manage your documents"}
+                ? "Comprehensive overview and management of all documents in the system"
+                : "View and manage your documents with detailed insights"}
             </p>
           </div>
           <AuthButton />
         </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Documents</CardTitle>
-            <CardDescription>
-              {isAdmin
-                ? "All documents uploaded to the system"
-                : "Documents you have uploaded"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="mb-4">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search documents by title, file name, or creator..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </div>
-
-            <DocumentTable
-              documents={filteredDocuments}
-              isLoading={isLoading}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              isAdmin={isAdmin}
-            />
-
-            {!isLoading && filteredDocuments.length > 0 && (
-              <div className="mt-4 text-sm text-muted-foreground">
-                Showing {filteredDocuments.length} of {documents.length} document
-                {documents.length !== 1 ? "s" : ""}
-                {searchQuery && ` matching "${searchQuery}"`}
-              </div>
-            )}
-          </CardContent>
-        </Card>
       </div>
+
+      {/* Document Metrics */}
+      {!isLoading && (
+        <DocumentMetrics documents={documents} isAdmin={isAdmin} />
+      )}
+
+      {/* Documents Table Section */}
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle>Documents</CardTitle>
+          <CardDescription>
+            {isAdmin
+              ? "All documents uploaded to the system with advanced filtering and sorting"
+              : "Your documents with complete metadata and filtering capabilities"}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DocumentTable
+            documents={documents}
+            isLoading={isLoading}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            isAdmin={isAdmin}
+          />
+        </CardContent>
+      </Card>
 
       {/* Edit Document Dialog */}
       <EditDocumentDialog
@@ -187,14 +169,65 @@ export default function DocumentManagementPage() {
       />
 
       {/* Delete Document Dialog */}
-      <DeleteDocumentDialog
-        document={selectedDocument}
+      <AlertDialog
         open={isDeleteDialogOpen}
-        onOpenChange={setIsDeleteDialogOpen}
-        onDelete={handleDeleteConfirm}
-        isLoading={deleteDocumentMutation.isPending}
-      />
+        onOpenChange={(open) => {
+          // Prevent closing the dialog while deletion is in progress
+          if (!deleteDocumentMutation.isPending) {
+            setIsDeleteDialogOpen(open)
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-destructive" />
+              Delete Document
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this document? This action cannot be
+              undone. All associated chunks will also be deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {selectedDocument && (
+            <div className="py-4">
+              <div className="rounded-lg border p-4 bg-muted/50">
+                <div className="font-medium">
+                  {selectedDocument.anonymized_title || selectedDocument.file_name}
+                </div>
+                <div className="text-sm text-muted-foreground mt-1">
+                  {selectedDocument.file_name}
+                </div>
+                {selectedDocument.total_chunks > 0 && (
+                  <div className="text-sm text-muted-foreground mt-2">
+                    This will also delete {selectedDocument.total_chunks} associated chunk
+                    {selectedDocument.total_chunks !== 1 ? "s" : ""}.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteDocumentMutation.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteConfirm}
+              disabled={deleteDocumentMutation.isPending || !selectedDocument}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {deleteDocumentMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete Document"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
-

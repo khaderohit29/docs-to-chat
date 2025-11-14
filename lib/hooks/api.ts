@@ -62,7 +62,9 @@ export const queryKeys = {
   search: ['search'] as const,
   users: ['admin', 'users'] as const,
   usersWithSearch: (searchQuery: string) => ['admin', 'users', searchQuery] as const,
+  userStatistics: ['admin', 'user-statistics'] as const,
   documents: ['documents'] as const,
+  documentStatistics: ['documents', 'statistics'] as const,
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversations', id] as const,
 } as const
@@ -339,6 +341,17 @@ export interface UpdateUserResponse {
   error?: string
 }
 
+export interface UserStatistics {
+  activeSessions: number
+  totalSessions: number
+}
+
+export interface UserStatisticsResponse {
+  success: boolean
+  activeSessions: number
+  totalSessions: number
+}
+
 /**
  * Hook to fetch users with optional search
  */
@@ -502,6 +515,21 @@ export function useUpdateUserPassword() {
   })
 }
 
+/**
+ * Hook to fetch user statistics
+ */
+export function useUserStatistics() {
+  return useQuery<UserStatisticsResponse, Error>({
+    queryKey: queryKeys.userStatistics,
+    queryFn: async () => {
+      const response = await authorizedFetch('/api/admin/user-statistics')
+      return handleApiResponse<UserStatisticsResponse>(response, 'Failed to fetch user statistics')
+    },
+    staleTime: 30 * 1000, // 30 seconds
+    gcTime: 2 * 60 * 1000, // 2 minutes
+  })
+}
+
 // ============================================================================
 // DOCUMENT MANAGEMENT HOOKS
 // ============================================================================
@@ -555,6 +583,29 @@ export interface UpdateDocumentResponse {
   document: Document
 }
 
+export interface DocumentStatistics {
+  totalDocuments: number
+  totalChunks: number
+  totalSizeMB: number
+  uniqueCreators: number
+  uniqueRegions: number
+  metadataCoverage: number
+  recentDocuments: number
+  statusCounts: Record<string, number>
+}
+
+export interface DocumentStatisticsResponse {
+  success: boolean
+  totalDocuments: number
+  totalChunks: number
+  totalSizeMB: number
+  uniqueCreators: number
+  uniqueRegions: number
+  metadataCoverage: number
+  recentDocuments: number
+  statusCounts: Record<string, number>
+}
+
 /**
  * Hook to fetch all documents
  */
@@ -567,6 +618,23 @@ export function useDocuments() {
         credentials: 'include',
       })
       return handleApiResponse<DocumentsResponse>(response, 'Failed to fetch documents')
+    },
+    staleTime: 30 * 1000, // 30 seconds
+    gcTime: 2 * 60 * 1000, // 2 minutes
+  })
+}
+
+/**
+ * Hook to fetch document statistics
+ */
+export function useDocumentStatistics() {
+  return useQuery<DocumentStatisticsResponse, Error>({
+    queryKey: queryKeys.documentStatistics,
+    queryFn: async () => {
+      const response = await fetch('/api/documents/statistics', {
+        credentials: 'include',
+      })
+      return handleApiResponse<DocumentStatisticsResponse>(response, 'Failed to fetch document statistics')
     },
     staleTime: 30 * 1000, // 30 seconds
     gcTime: 2 * 60 * 1000, // 2 minutes

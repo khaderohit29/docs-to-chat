@@ -5,14 +5,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -28,11 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
 import { useSession } from "@/lib/auth-client"
-import { Search, Plus, Edit2, Trash2, Users, Loader2 } from "lucide-react"
+import { Plus, Users, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import AuthButton from "@/components/auth/auth-button"
 import {
@@ -43,8 +33,11 @@ import {
   useUpdateUserStatus,
   useDeleteUser,
   useUpdateUserPassword,
+  useUserStatistics,
   type User,
 } from "@/lib/hooks/api"
+import { UserMetrics } from "../../components/dashboard/user-metrics"
+import { UserTable } from "../../components/dashboard/user-table"
 
 const STATUS_OPTIONS = ["pending", "approved", "suspended"] as const
 
@@ -93,7 +86,6 @@ const hasAdminRole = (role: User["role"] | undefined) => {
 export default function AdminPage() {
   const { data: session } = useSession()
   const isAdmin = hasAdminRole(session?.user?.role as string | string[] | undefined)
-  const [searchQuery, setSearchQuery] = useState("")
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
@@ -107,9 +99,8 @@ export default function AdminPage() {
   })
 
   // TanStack Query hooks
-  const { data: usersResponse, isLoading: loading, error: usersError } = useUsers(
-    searchQuery || undefined
-  )
+  const { data: usersResponse, isLoading: loading, error: usersError } = useUsers()
+  const { data: statisticsResponse } = useUserStatistics()
   const createUserMutation = useCreateUser()
   const updateUserMutation = useUpdateUser()
   const updateUserRoleMutation = useUpdateUserRole()
@@ -274,14 +265,6 @@ export default function AdminPage() {
     )
   }
 
-  const formatDate = (date: Date | string) => {
-    return new Date(date).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    })
-  }
-
   if (!session?.user) {
     return (
       <div className="container mx-auto px-4 py-16">
@@ -314,9 +297,12 @@ export default function AdminPage() {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h1 className="text-2xl font-medium tracking-tight flex items-center gap-2">
-              <Users className="h-6 w-6" />
+              <Users className="h-8 w-8" />
               User Management
             </h1>
+            <p className="text-muted-foreground mt-2">
+              Comprehensive overview and management of all users in the system
+            </p>
           </div>
           <div className="flex items-center gap-2">
            
@@ -425,7 +411,15 @@ export default function AdminPage() {
           </div>
         </div>
 
-        <Card>
+        {/* User Metrics */}
+        <UserMetrics
+          users={users}
+          statistics={statisticsResponse}
+          isLoading={loading}
+        />
+
+        {/* User Table */}
+        <Card className="mt-4">
           <CardHeader>
             <CardTitle>Users</CardTitle>
             <CardDescription>
@@ -433,135 +427,14 @@ export default function AdminPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="mb-4">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search users by email..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </div>
-
-            {loading ? (
-              <div className="space-y-2">
-                {[...Array(5)].map((_, i) => (
-                  <Skeleton key={i} className="h-12 w-full" />
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>User</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Created</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {users.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                          No users found
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      users.map((user) => (
-                        <TableRow key={user.id}>
-                          <TableCell>
-                            <div className="flex items-center gap-3">
-                              <div className="h-10 w-10 rounded-full bg-secondary flex items-center justify-center">
-                                <span className="text-sm font-medium">
-                                  {user.name?.charAt(0).toUpperCase() || user.email.charAt(0).toUpperCase()}
-                                </span>
-                              </div>
-                              <div>
-                                <div className="font-medium">{user.name || "No name"}</div>
-                                <div className="text-sm text-muted-foreground">ID: {user.id.slice(0, 8)}...</div>
-                              </div>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              {user.email}
-                              {user.emailVerified && (
-                                <Badge variant="outline" className="text-xs">
-                                  Verified
-                                </Badge>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Select
-                                value={normalizeRole(user.role)}
-                                onValueChange={(value) => handleRoleChange(user.id, value)}
-                              >
-                                <SelectTrigger className="w-32 h-8">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="user">User</SelectItem>
-                                  <SelectItem value="admin">Admin</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Badge variant={getStatusBadgeVariant(user.accountStatus)}>
-                                {formatStatusLabel(user.accountStatus)}
-                              </Badge>
-                              <Select
-                                value={normalizeStatus(user.accountStatus)}
-                                onValueChange={(value) => handleStatusChange(user.id, value)}
-                              >
-                                <SelectTrigger className="w-36 h-8">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {STATUS_OPTIONS.map((status) => (
-                                    <SelectItem key={status} value={status}>
-                                      {formatStatusLabel(status)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          </TableCell>
-                          <TableCell>{formatDate(user.createdAt)}</TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openEditDialog(user)}
-                              >
-                                <Edit2 className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openDeleteDialog(user)}
-                                className="text-destructive hover:text-destructive"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
+            <UserTable
+              users={users}
+              isLoading={loading}
+              onEdit={openEditDialog}
+              onDelete={openDeleteDialog}
+              onRoleChange={handleRoleChange}
+              onStatusChange={handleStatusChange}
+            />
           </CardContent>
         </Card>
       </div>
