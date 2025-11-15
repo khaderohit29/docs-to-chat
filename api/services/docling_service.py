@@ -33,7 +33,7 @@ class DoclingService:
     def __init__(self):
         self.supported_formats = ['docx', 'xlsx', 'txt']
     
-    def extract_text_from_docx(self, file_data: bytes, filename: str, max_paragraphs: int = None) -> Tuple[str, List[str]]:
+    def extract_text_from_docx(self, file_data: bytes, filename: str, max_paragraphs: int = None, user_id: str = None) -> Tuple[str, List[str]]:
         """
         Extract text content from DOCX files using python-docx.
         Extracts headers and paragraphs.
@@ -42,6 +42,7 @@ class DoclingService:
             file_data: Raw bytes of the DOCX document
             filename: Original filename with extension
             max_paragraphs: Maximum paragraphs to extract (None = all pages)
+            user_id: Optional user ID for user-specific temp file operations
             
         Returns:
             Tuple of (extracted_text, errors)
@@ -58,9 +59,24 @@ class DoclingService:
             return "", errors
         
         try:
-            # Save file temporarily
+            # Create temp directory in project directory (not system temp) for cloud compatibility
+            api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            base_temp_dir = os.path.join(api_dir, "temp_files")
+            os.makedirs(base_temp_dir, exist_ok=True)
+            
+            # Create user-specific subdirectory if provided
+            if user_id:
+                safe_user_id = "".join(c for c in str(user_id) if c.isalnum() or c in ('-', '_'))[:50]
+                user_temp_dir = os.path.join(base_temp_dir, safe_user_id)
+                os.makedirs(user_temp_dir, exist_ok=True)
+                temp_dir = user_temp_dir
+            else:
+                temp_dir = base_temp_dir
+            
+            # Save file temporarily with user-specific prefix
             file_ext = os.path.splitext(filename)[1]
-            with tempfile.NamedTemporaryFile(mode='wb', suffix=file_ext, delete=False) as temp_file:
+            prefix = "docx_"
+            with tempfile.NamedTemporaryFile(mode='wb', suffix=file_ext, delete=False, prefix=prefix, dir=temp_dir) as temp_file:
                 temp_file.write(file_data)
                 temp_file_path = temp_file.name
             
@@ -112,7 +128,7 @@ class DoclingService:
                 except Exception as e:
                     logger.warning("Failed to clean up temporary file %s: %s", temp_file_path, e)
     
-    def extract_text_from_document(self, file_data: bytes, filename: str, max_paragraphs: int = None) -> Tuple[str, List[str]]:
+    def extract_text_from_document(self, file_data: bytes, filename: str, max_paragraphs: int = None, user_id: str = None) -> Tuple[str, List[str]]:
         """
         Extract text content from text-based documents.
         
@@ -120,6 +136,7 @@ class DoclingService:
             file_data: Raw bytes of the document
             filename: Original filename with extension
             max_paragraphs: For DOCX - max paragraphs (None = all), ignored for other types
+            user_id: Optional user ID for user-specific temp file operations
             
         Returns:
             Tuple of (extracted_text, errors)
@@ -128,7 +145,7 @@ class DoclingService:
         
         # Route DOCX files to python-docx pipeline
         if file_ext == '.docx':
-            return self.extract_text_from_docx(file_data, filename, max_paragraphs)
+            return self.extract_text_from_docx(file_data, filename, max_paragraphs, user_id=user_id)
         
         # Use docling for XLSX and TXT files
         errors = []
@@ -143,8 +160,23 @@ class DoclingService:
             return "", errors
         
         try:
-            # Save temporarily
-            with tempfile.NamedTemporaryFile(mode='wb', suffix=file_ext, delete=False) as temp_file:
+            # Create temp directory in project directory (not system temp) for cloud compatibility
+            api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            base_temp_dir = os.path.join(api_dir, "temp_files")
+            os.makedirs(base_temp_dir, exist_ok=True)
+            
+            # Create user-specific subdirectory if provided
+            if user_id:
+                safe_user_id = "".join(c for c in str(user_id) if c.isalnum() or c in ('-', '_'))[:50]
+                user_temp_dir = os.path.join(base_temp_dir, safe_user_id)
+                os.makedirs(user_temp_dir, exist_ok=True)
+                temp_dir = user_temp_dir
+            else:
+                temp_dir = base_temp_dir
+            
+            # Save temporarily with prefix
+            prefix = "docling_"
+            with tempfile.NamedTemporaryFile(mode='wb', suffix=file_ext, delete=False, prefix=prefix, dir=temp_dir) as temp_file:
                 temp_file.write(file_data)
                 temp_file_path = temp_file.name
             
@@ -183,7 +215,7 @@ class DoclingService:
                 except Exception as e:
                     logger.warning("Failed to clean up temporary file %s: %s", temp_file_path, e)
 
-    def extract_text_only(self, file_data: bytes, filename: str) -> Tuple[str, List[PageResult], List[str]]:
+    def extract_text_only(self, file_data: bytes, filename: str, user_id: str = None) -> Tuple[str, List[PageResult], List[str]]:
         """
         Extract text for metadata extraction (first 2 pages only).
         For DOCX: extracts header + first ~10 paragraphs.
@@ -192,6 +224,7 @@ class DoclingService:
         Args:
             file_data: Raw bytes of the document
             filename: Original filename with extension
+            user_id: Optional user ID for user-specific temp file operations
             
         Returns:
             Tuple of (extracted_text, pages, errors)
@@ -199,7 +232,7 @@ class DoclingService:
         file_ext = os.path.splitext(filename)[1].lower()
         
         # Extract limited text for metadata (first 2 pages ~ 10 paragraphs)
-        text, extraction_errors = self.extract_text_from_document(file_data, filename, max_paragraphs=10)
+        text, extraction_errors = self.extract_text_from_document(file_data, filename, max_paragraphs=10, user_id=user_id)
         
         if not text:
             return "", [], extraction_errors
@@ -219,7 +252,7 @@ class DoclingService:
         
         return text, pages, extraction_errors
 
-    def generate_document_description(self, file_data: bytes, filename: str) -> Tuple[str, str | None]:
+    def generate_document_description(self, file_data: bytes, filename: str, user_id: str = None) -> Tuple[str, str | None]:
         """
         Generate document description by extracting ALL pages using docling.
         Uses docling for ALL file types (DOCX, XLSX, TXT) for complete extraction.
@@ -227,6 +260,7 @@ class DoclingService:
         Args:
             file_data: Raw bytes of the document
             filename: Original filename with extension
+            user_id: Optional user ID for user-specific temp file operations
             
         Returns:
             Tuple of (description_text, error_message)
@@ -243,8 +277,23 @@ class DoclingService:
             return "", error_msg
         
         try:
-            # Save temporarily
-            with tempfile.NamedTemporaryFile(mode='wb', suffix=file_ext, delete=False) as temp_file:
+            # Create temp directory in project directory (not system temp) for cloud compatibility
+            api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            base_temp_dir = os.path.join(api_dir, "temp_files")
+            os.makedirs(base_temp_dir, exist_ok=True)
+            
+            # Create user-specific subdirectory if provided
+            if user_id:
+                safe_user_id = "".join(c for c in str(user_id) if c.isalnum() or c in ('-', '_'))[:50]
+                user_temp_dir = os.path.join(base_temp_dir, safe_user_id)
+                os.makedirs(user_temp_dir, exist_ok=True)
+                temp_dir = user_temp_dir
+            else:
+                temp_dir = base_temp_dir
+            
+            # Save temporarily with prefix
+            prefix = "docling_desc_"
+            with tempfile.NamedTemporaryFile(mode='wb', suffix=file_ext, delete=False, prefix=prefix, dir=temp_dir) as temp_file:
                 temp_file.write(file_data)
                 temp_file_path = temp_file.name
             

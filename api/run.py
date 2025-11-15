@@ -22,5 +22,7 @@ if __name__ == "__main__":
         "api.index:app",
         host="localhost",
         port=settings.PORT,
-        reload=True
+        reload=True,
+        limit_max_requests=1000,  # Allow more concurrent requests
+        timeout_keep_alive=75,  # Keep-alive timeout: 75 seconds (for large file uploads)
     )

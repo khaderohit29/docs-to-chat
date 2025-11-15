@@ -45,12 +45,12 @@ export function StepUpload({
             files={selectedFile ? [selectedFile] : []}
             onChange={handleFilesChange}
             maxFiles={1}
-            maxSize={50}
+            maxSize={250}
             accept=".pdf,.pptx,.docx,.xlsx,.txt"
             disabled={isUploading}
           />
           <p className="text-xs text-muted-foreground text-center">
-            Supported formats: PDF, PPTX, DOCX, XLSX, TXT • Max size: 50MB
+            Supported formats: PDF, PPTX, DOCX, XLSX, TXT • Max size: 250MB
           </p>
         </div>
 

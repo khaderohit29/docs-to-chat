@@ -63,3 +63,7 @@ coverage.xml
 .mypy_cache/
 .dmypy.json
 dmypy.json
+
+# Temporary files and directories
+api/temp_images/
+api/temp_files/

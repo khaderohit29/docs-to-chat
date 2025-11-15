@@ -103,7 +103,8 @@ class DocumentService:
         file_data: bytes, 
         filename: str,
         use_gemini: bool = True,
-        metadata_options: Optional[Dict[str, List[str]]] = None
+        metadata_options: Optional[Dict[str, List[str]]] = None,
+        user_id: Optional[str] = None
     ) -> Tuple[List[PageResult], Metadata, List[str], FileType, ProcessingMethod]:
         """
         Extract metadata from any supported document type.
@@ -114,6 +115,7 @@ class DocumentService:
             filename: Original filename with extension
             use_gemini: Whether to use Gemini (kept for compatibility, but always True for metadata)
             metadata_options: Dictionary mapping category to list of available values from DB
+            user_id: Optional user ID for user-specific file operations
             
         Returns:
             Tuple of (pages, metadata, errors, file_type, processing_method)
@@ -129,14 +131,14 @@ class DocumentService:
         # Get processing method
         processing_method = self.get_processing_method(file_type)
         
-        logger.info("Processing %s with method: %s (Gemini: Always ON for metadata)", 
-                   filename, processing_method.value)
+        logger.info("Processing %s with method: %s (Gemini: Always ON for metadata, user: %s)", 
+                   filename, processing_method.value, user_id or "anonymous")
         
         # Route to appropriate service
         if processing_method == ProcessingMethod.IMAGE_BASED:
             # PDF/PPTX: Convert to images → Send to Gemini Vision → Get metadata JSON
             pages, metadata, proc_errors = self.image_service.extract_metadata_from_document(
-                file_data, filename, metadata_options=metadata_options
+                file_data, filename, metadata_options=metadata_options, user_id=user_id
             )
             errors.extend(proc_errors)
             
@@ -146,7 +148,7 @@ class DocumentService:
             
             # Extract text only (no metadata heuristics)
             text, pages, proc_errors = self.docling_service.extract_text_only(
-                file_data, filename
+                file_data, filename, user_id=user_id
             )
             errors.extend(proc_errors)
             
@@ -170,7 +172,8 @@ class DocumentService:
         self, 
         file_data: bytes, 
         filename: str,
-        use_gemini: bool = True
+        use_gemini: bool = True,
+        user_id: Optional[str] = None
     ) -> Tuple[str, str | None, FileType, ProcessingMethod]:
         """
         Generate comprehensive document description.
@@ -179,6 +182,7 @@ class DocumentService:
             file_data: Raw bytes of the file
             filename: Original filename with extension
             use_gemini: Whether to use Gemini for analysis
+            user_id: Optional user ID for user-specific file operations
             
         Returns:
             Tuple of (description, error_message, file_type, processing_method)
@@ -191,19 +195,19 @@ class DocumentService:
         # Get processing method
         processing_method = self.get_processing_method(file_type)
         
-        logger.info("Generating description for %s with method: %s, use_gemini: %s",
-                   filename, processing_method.value, use_gemini)
+        logger.info("Generating description for %s with method: %s, use_gemini: %s, user: %s",
+                   filename, processing_method.value, use_gemini, user_id or "anonymous")
         
         # Route to appropriate service
         if processing_method == ProcessingMethod.IMAGE_BASED:
             # Image-based always uses Gemini Vision
             description, error = self.image_service.generate_document_description(
-                file_data, filename
+                file_data, filename, user_id=user_id
             )
         else:  # TEXT_BASED
             # Text-based uses docling extraction
             description, error = self.docling_service.generate_document_description(
-                file_data, filename
+                file_data, filename, user_id=user_id
             )
             
             # If use_gemini is True, we could enhance the description with Gemini

@@ -42,6 +42,7 @@ from api.schemas import (
 from api.services.document_service import DocumentService
 from api.services.gemini_service import anonymize_content
 from api.utils.auth import AuthenticationError, authenticate_bearer_token
+from api.utils.image_utils import cleanup_old_pdfs
 
 # Logger
 logger = logging.getLogger(__name__)
@@ -59,6 +60,14 @@ async def lifespan(app: FastAPI):
         logger.error(f"❌ Failed to initialize database: {e}")
         raise
     
+    # Clean up old PDF files on startup (older than 24 hours)
+    try:
+        deleted_count = cleanup_old_pdfs(max_age_hours=24)
+        if deleted_count > 0:
+            logger.info(f"✓ Cleaned up {deleted_count} old PDF files on startup")
+    except Exception as e:
+        logger.warning(f"Failed to cleanup old PDFs on startup: {e}")
+    
     yield
     
     # Shutdown
@@ -68,6 +77,10 @@ async def lifespan(app: FastAPI):
 
 
 # Initialize FastAPI app
+# Note: File upload size limits are handled by:
+# 1. Frontend validation (250MB in step-upload.tsx)
+# 2. Uvicorn server configuration (see run.py)
+# 3. Starlette's default handling (supports large files by default)
 app = FastAPI(
     title=settings.API_TITLE,
     version=settings.API_VERSION,
@@ -142,6 +155,7 @@ async def health() -> HealthResponse:
 
 @app.post("/extract-metadata", response_model=ExtractMetadataResponse)
 async def extract_metadata(
+    http_request: Request,
     file: UploadFile = File(...),
     metadata_repo: MetadataRepository = Depends(get_metadata_repository),
 ) -> ExtractMetadataResponse:
@@ -205,11 +219,20 @@ async def extract_metadata(
     except Exception as e:
         logger.warning(f"Failed to load metadata options from database: {e}. Continuing without constraints.")
     
+    # Get user ID from JWT claims (Better Auth uses 'sub' as user ID)
+    user_id = None
+    if hasattr(http_request.state, 'user') and http_request.state.user:
+        user_claims = http_request.state.user
+        # Better Auth typically uses 'sub' for user ID, but also check 'user_id' or 'id'
+        user_id = user_claims.get('sub') or user_claims.get('user_id') or user_claims.get('id')
+        if user_id:
+            logger.debug(f"Extracting metadata for user: {user_id}")
+    
     # Extract metadata using unified service (includes all metadata fields)
-    logger.info(f"Extracting metadata from {file.filename} (type: {file_type.value})")
+    logger.info(f"Extracting metadata from {file.filename} (type: {file_type.value}, user: {user_id or 'anonymous'})")
     pages, metadata, errors, detected_file_type, processing_method = (
         document_service.extract_metadata_from_document(
-            file_data, file.filename, use_gemini=use_gemini, metadata_options=metadata_options
+            file_data, file.filename, use_gemini=use_gemini, metadata_options=metadata_options, user_id=user_id
         )
     )
     
@@ -229,6 +252,7 @@ async def extract_metadata(
 
 @app.post("/generate-description")
 async def generate_description(
+    http_request: Request,
     file: UploadFile = File(...)
 ) -> Dict[str, Any]:
     """
@@ -267,18 +291,28 @@ async def generate_description(
             detail=f"Failed to read uploaded file: {str(e)}"
         )
     
+    # Get user ID from JWT claims (Better Auth uses 'sub' as user ID)
+    user_id = None
+    if hasattr(http_request.state, 'user') and http_request.state.user:
+        user_claims = http_request.state.user
+        # Better Auth typically uses 'sub' for user ID, but also check 'user_id' or 'id'
+        user_id = user_claims.get('sub') or user_claims.get('user_id') or user_claims.get('id')
+        if user_id:
+            logger.debug(f"Generating description for user: {user_id}")
+    
     logger.info(
-        "Starting description generation for: %s (type: %s, use_gemini: %s)",
+        "Starting description generation for: %s (type: %s, use_gemini: %s, user: %s)",
         file.filename,
         file_type.value,
         use_gemini,
+        user_id or "anonymous",
     )
     
     try:
         # Generate description using unified service
         description, error, detected_file_type, processing_method = (
             document_service.generate_document_description(
-                file_data, file.filename, use_gemini=use_gemini
+                file_data, file.filename, use_gemini=use_gemini, user_id=user_id
             )
         )
         
